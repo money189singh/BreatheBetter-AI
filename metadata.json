@@ -1,0 +1,6 @@
+{
+  "name": "BreatheBetter AI",
+  "description": "Intelligent Urban Air Quality Assistant helping families and communities navigate severe winter smog, high AQI, and urban air pollution with personalized daily plans and clear impact explanations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

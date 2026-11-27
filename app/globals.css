@@ -1,0 +1,741 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --u: min(100vw / 1357, 100dvh / 871);
+  --ink: #ffffff;
+  --glass: rgba(255, 255, 255, 0.155);
+  --glass-line: rgba(255, 255, 255, 0.2);
+  --e-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --e-soft: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --e-pen: cubic-bezier(0.37, 0.01, 0.2, 1);
+}
+
+@supports not (height: 100dvh) {
+  :root {
+    --u: min(100vw / 1357, 100vh / 871);
+  }
+}
+
+@layer base {
+  html,
+  body {
+    height: 100%;
+    background-color: #04121b;
+    color: var(--ink);
+    font-family: var(--font-inter), 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+      'Helvetica Neue', Arial, sans-serif;
+    font-feature-settings: 'kern' 1;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+.font-tight {
+  font-family: var(--font-inter-tight), var(--font-inter), 'Inter', sans-serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Full-bleed atmospheric stage & vignette */
+.lg-stage {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background-color: #04121b;
+}
+
+.lg-stage::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  background:
+    linear-gradient(
+      105deg,
+      rgba(4, 16, 24, 0.34) 0%,
+      rgba(4, 16, 24, 0.18) 40%,
+      rgba(4, 16, 24, 0.06) 78%,
+      transparent 100%
+    ),
+    linear-gradient(180deg, rgba(4, 16, 24, 0.14) 0%, transparent 24%),
+    linear-gradient(0deg, rgba(4, 16, 24, 0.14), rgba(4, 16, 24, 0.06));
+}
+
+/* Optional lighter atmospheric mist filter when user toggles light atmosphere */
+html.atmosphere-bright .lg-stage-img {
+  filter: brightness(1.18) saturate(1.06);
+}
+
+/* Liquid Glass Recipes */
+.lg-sidebar {
+  position: fixed;
+  left: calc(16 * var(--u));
+  top: calc(14 * var(--u));
+  bottom: calc(7 * var(--u));
+  width: calc(72 * var(--u));
+  border-radius: calc(26 * var(--u));
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.125) 0%,
+    rgba(255, 255, 255, 0.135) 13%,
+    rgba(255, 255, 255, 0.098) 34%,
+    rgba(255, 255, 255, 0.092) 100%
+  );
+  backdrop-filter: blur(calc(18 * var(--u))) saturate(115%);
+  -webkit-backdrop-filter: blur(calc(18 * var(--u))) saturate(115%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: calc(22 * var(--u));
+  padding-bottom: calc(36 * var(--u));
+  z-index: 30;
+  animation: slideL 0.92s var(--e-out) 0.05s both;
+}
+
+.lg-pip {
+  position: absolute;
+  left: calc(-2 * var(--u));
+  width: calc(5 * var(--u));
+  height: calc(29 * var(--u));
+  border-radius: calc(3 * var(--u));
+  background: #ffffff;
+  box-shadow: 0 0 calc(10 * var(--u)) rgba(255, 255, 255, 0.55);
+  transition: top 0.3s var(--e-out);
+  transform-origin: center;
+  animation: growY 0.5s var(--e-out) 0.68s both;
+}
+
+.lg-tool {
+  width: calc(52 * var(--u));
+  height: calc(52 * var(--u));
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.15);
+  backdrop-filter: blur(calc(16 * var(--u))) saturate(115%);
+  -webkit-backdrop-filter: blur(calc(16 * var(--u))) saturate(115%);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.2s ease, transform 0.2s ease;
+  cursor: pointer;
+}
+
+.lg-tool:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.lg-tool:focus-visible,
+.lg-nav-btn:focus-visible,
+.lg-card-btn:focus-visible {
+  outline: calc(2 * var(--u)) solid #ffffff;
+  outline-offset: calc(2 * var(--u));
+}
+
+.lg-chip {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  gap: calc(8 * var(--u));
+  height: calc(36 * var(--u));
+  border-radius: calc(18 * var(--u));
+  padding-inline: calc(15 * var(--u));
+  background: rgba(255, 255, 255, 0.175);
+  backdrop-filter: blur(calc(16 * var(--u))) saturate(115%);
+  -webkit-backdrop-filter: blur(calc(16 * var(--u))) saturate(115%);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  font-size: calc(14 * var(--u));
+  font-weight: 500;
+  color: #ffffff;
+  animation: wipeRight 0.8s var(--e-out) 0.44s both;
+}
+
+.lg-card {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.2) 0%,
+    rgba(255, 255, 255, 0.258) 24%,
+    rgba(255, 255, 255, 0.252) 78%,
+    rgba(255, 255, 255, 0.232) 100%
+  );
+  backdrop-filter: blur(calc(26 * var(--u))) saturate(118%);
+  -webkit-backdrop-filter: blur(calc(26 * var(--u))) saturate(118%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: calc(24 * var(--u));
+  color: #ffffff;
+}
+
+.lg-card-big {
+  border-radius: calc(26 * var(--u));
+}
+
+.lg-panel {
+  background: linear-gradient(
+    180deg,
+    rgba(10, 26, 36, 0.48) 0%,
+    rgba(14, 34, 46, 0.56) 100%
+  );
+  backdrop-filter: blur(26px) saturate(120%);
+  -webkit-backdrop-filter: blur(26px) saturate(120%);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 22px;
+  color: #ffffff;
+}
+
+.lg-panel-light {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.17) 0%,
+    rgba(255, 255, 255, 0.21) 100%
+  );
+  backdrop-filter: blur(24px) saturate(118%);
+  -webkit-backdrop-filter: blur(24px) saturate(118%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 22px;
+  color: #ffffff;
+}
+
+/* Specular sheen coda */
+.lg-sheen::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 38%;
+  pointer-events: none;
+  background: linear-gradient(
+    100deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.17) 50%,
+    transparent 100%
+  );
+  transform: translate3d(-150%, 0, 0) skewX(-18deg);
+  animation: sheen 1.15s var(--e-soft) 2.55s 1 both;
+}
+
+/* Desktop scrollable liquid-glass dashboard stage */
+.lg-dashboard-scroll {
+  position: fixed;
+  inset: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scroll-behavior: smooth;
+  z-index: 10;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(80 * var(--u)),
+    #000 calc(106 * var(--u)),
+    #000 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(80 * var(--u)),
+    #000 calc(106 * var(--u)),
+    #000 100%
+  );
+}
+
+.lg-dashboard-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.lg-dashboard-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.lg-dashboard-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.25);
+  border-radius: 9999px;
+}
+
+/* First full-viewport iconic 1357x871 liquid-glass canvas */
+.lg-hero-canvas {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  min-height: calc(820 * var(--u));
+}
+
+/* Clean-Air Intelligence Deck directly below the hero viewport */
+.lg-deck-section {
+  position: relative;
+  padding: calc(20 * var(--u)) calc(38 * var(--u)) calc(56 * var(--u)) calc(126 * var(--u));
+  z-index: 10;
+}
+
+/* Desktop exact positioning for Header, Hero, Forecast, Rail */
+.lg-header {
+  position: fixed;
+  top: calc(22 * var(--u));
+  left: calc(126 * var(--u));
+  right: calc(37 * var(--u));
+  height: calc(52 * var(--u));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 25;
+}
+
+.lg-hero {
+  position: absolute;
+  left: calc(126 * var(--u));
+  top: calc(108 * var(--u));
+  max-width: calc(700 * var(--u));
+  z-index: 10;
+}
+
+.lg-h1 {
+  font-family: var(--font-inter-tight), var(--font-inter), sans-serif;
+  font-weight: 500;
+  font-size: calc(56 * var(--u));
+  line-height: calc(65 * var(--u));
+  letter-spacing: calc(0.25 * var(--u));
+  color: #ffffff;
+  margin-top: calc(12 * var(--u));
+}
+
+.lg-h1 .ln {
+  display: block;
+  overflow: hidden;
+  padding-bottom: calc(8 * var(--u));
+  margin-bottom: calc(-8 * var(--u));
+}
+
+.lg-h1 .ln > span {
+  display: block;
+}
+
+.lg-blurb {
+  width: calc(540 * var(--u));
+  max-width: 100%;
+  margin-top: calc(10 * var(--u));
+  font-size: calc(14.2 * var(--u));
+  line-height: calc(21 * var(--u));
+  font-weight: 500;
+  letter-spacing: calc(-0.25 * var(--u));
+  color: rgba(255, 255, 255, 0.92);
+  animation: wipeDown 0.9s var(--e-soft) 0.9s both;
+}
+
+.lg-forecast {
+  position: absolute;
+  left: calc(126 * var(--u));
+  right: calc(396 * var(--u));
+  bottom: calc(34 * var(--u));
+  z-index: 10;
+}
+
+.lg-forecast-val {
+  font-size: calc(37 * var(--u));
+  font-weight: 400;
+  letter-spacing: calc(-0.7 * var(--u));
+  line-height: 1;
+  color: #ffffff;
+}
+
+.lg-forecast-icon {
+  width: calc(24 * var(--u));
+  height: calc(24 * var(--u));
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.lg-forecast-time {
+  font-size: calc(17 * var(--u));
+}
+
+.lg-rail {
+  position: absolute;
+  right: calc(38 * var(--u));
+  top: calc(114 * var(--u));
+  bottom: calc(44 * var(--u));
+  width: calc(316 * var(--u));
+  display: flex;
+  flex-direction: column;
+  gap: calc(14 * var(--u));
+  z-index: 10;
+}
+
+/* Sub-view scrollable glass stage on desktop */
+.lg-workspace {
+  position: fixed;
+  left: calc(126 * var(--u));
+  right: calc(38 * var(--u));
+  top: calc(104 * var(--u));
+  bottom: calc(22 * var(--u));
+  overflow-y: auto;
+  padding-right: 6px;
+  z-index: 15;
+}
+
+/* Subtle custom glass scrollbar */
+.lg-workspace::-webkit-scrollbar {
+  width: 6px;
+}
+
+.lg-workspace::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.lg-workspace::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.25);
+  border-radius: 9999px;
+}
+
+/* Nav icon hover microstate */
+.lg-nav-btn {
+  opacity: 0.72;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  color: #ffffff;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lg-nav-btn:hover,
+.lg-nav-btn[aria-current='page'] {
+  opacity: 1;
+}
+
+.lg-nav-btn:hover {
+  transform: translateY(calc(-1 * var(--u)));
+}
+
+/* Entry choreography keyframes */
+@keyframes riseIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, var(--ry, 14px), 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes slideL {
+  from {
+    opacity: 0;
+    transform: translate3d(-26px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes slideR {
+  from {
+    opacity: 0;
+    transform: translate3d(30px, 0, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes popIn {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes growY {
+  from {
+    opacity: 0;
+    transform: scaleY(0);
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+@keyframes lineUp {
+  from {
+    transform: translate3d(0, 115%, 0);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes wipeDown {
+  from {
+    opacity: 0;
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes wipeRight {
+  from {
+    opacity: 0;
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes drawLine {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes wipeX {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes sheen {
+  from {
+    transform: translate3d(-150%, 0, 0) skewX(-18deg);
+  }
+  to {
+    transform: translate3d(260%, 0, 0) skewX(-18deg);
+  }
+}
+
+/* Signature wave animations */
+.wline {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: drawLine 1.6s var(--e-pen) 1.5s both;
+}
+
+.wclipr {
+  transform-box: fill-box;
+  transform-origin: left center;
+  transform: scaleX(0);
+  animation: wipeX 1.42s var(--e-pen) 1.72s both;
+}
+
+.anim-rise {
+  animation: riseIn 0.7s var(--e-out) var(--d, 0s) both;
+}
+
+.anim-pop {
+  animation: popIn 0.58s var(--e-out) var(--d, 0s) both;
+}
+
+.anim-slideR {
+  animation: slideR 0.95s var(--e-out) var(--d, 0s) both;
+}
+
+.anim-line1 {
+  animation: lineUp 1.05s var(--e-out) 0.56s both;
+}
+
+.anim-line2 {
+  animation: lineUp 1.05s var(--e-out) 0.67s both;
+}
+
+/* Mobile Reflow <= 860px */
+@media (max-width: 860px) {
+  :root {
+    --u: min(100vw / 430, 1.22px);
+  }
+
+  .lg-stage {
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+
+  .lg-sidebar {
+    position: fixed;
+    left: calc(12 * var(--u));
+    right: calc(12 * var(--u));
+    top: auto;
+    bottom: calc(10 * var(--u));
+    width: auto;
+    height: calc(64 * var(--u));
+    flex-direction: row;
+    justify-content: space-around;
+    padding: 0 calc(14 * var(--u));
+    border-radius: calc(22 * var(--u));
+    animation: riseIn 0.75s var(--e-out) 0.1s both;
+  }
+
+  .lg-pip,
+  .lg-sidebar-brand,
+  .lg-sidebar-footer {
+    display: none;
+  }
+
+  .lg-sidebar-nav {
+    margin-top: 0 !important;
+    flex-direction: row !important;
+    width: 100%;
+    justify-content: space-around;
+    gap: 0 !important;
+  }
+
+  .lg-header {
+    position: relative;
+    top: auto;
+    left: auto;
+    right: auto;
+    height: auto;
+    gap: calc(10 * var(--u));
+    padding: calc(18 * var(--u)) calc(18 * var(--u)) calc(10 * var(--u));
+  }
+
+  .lg-header-tools {
+    gap: calc(8 * var(--u)) !important;
+  }
+
+  .lg-tool {
+    width: calc(40 * var(--u));
+    height: calc(40 * var(--u));
+  }
+
+  .lg-dashboard-scroll {
+    position: relative;
+    inset: auto;
+    overflow: visible;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  .lg-hero-canvas {
+    height: auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: calc(20 * var(--u));
+  }
+
+  .lg-deck-section {
+    padding: 0;
+  }
+
+  .lg-mobile-scroll {
+    position: relative;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    gap: calc(22 * var(--u));
+    padding: calc(8 * var(--u)) calc(18 * var(--u)) calc(96 * var(--u));
+  }
+
+  .lg-hero,
+  .lg-forecast,
+  .lg-rail,
+  .lg-workspace {
+    position: relative;
+    left: auto;
+    right: auto;
+    top: auto;
+    bottom: auto;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .lg-workspace {
+    overflow: visible;
+    padding: calc(8 * var(--u)) calc(18 * var(--u)) calc(96 * var(--u));
+  }
+
+  .lg-h1 {
+    font-size: calc(40 * var(--u));
+    line-height: calc(48 * var(--u));
+  }
+
+  .lg-blurb {
+    width: 100%;
+    font-size: calc(14.5 * var(--u));
+    line-height: calc(22 * var(--u));
+    animation-delay: 0.14s;
+  }
+
+  .lg-forecast-val {
+    font-size: calc(20 * var(--u));
+    letter-spacing: calc(-0.4 * var(--u));
+  }
+
+  .lg-forecast-icon {
+    width: calc(14 * var(--u));
+    height: calc(14 * var(--u));
+  }
+
+  .lg-forecast-time {
+    font-size: calc(12.5 * var(--u));
+  }
+
+  .anim-rise {
+    animation-delay: 0.1s !important;
+  }
+
+  .anim-slideR {
+    animation: riseIn 0.6s var(--e-out) 0.14s both;
+  }
+
+  .wline {
+    animation-delay: 0.2s;
+    animation-duration: 1.1s;
+  }
+
+  .wclipr {
+    animation-delay: 0.35s;
+    animation-duration: 1s;
+  }
+}
+
+@media (max-width: 420px) {
+  :root {
+    --u: calc(100vw / 430);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .lg-sheen::after {
+    display: none !important;
+  }
+
+  .wline {
+    stroke-dashoffset: 0 !important;
+  }
+
+  .wclipr {
+    transform: scaleX(1) !important;
+  }
+}
