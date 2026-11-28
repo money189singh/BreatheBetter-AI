@@ -8,6 +8,7 @@ import {
   Home,
   LayoutGrid,
   Leaf,
+  MapPin,
   MessageSquareText,
   Plus,
   Search,
@@ -23,6 +24,7 @@ import { classifyAqi } from '@/lib/aqi-engine';
 import { buildCleanAirGreeting, getDataStatusBadge } from '@/lib/dashboard-insights';
 import { deriveAtmosphereScene, resolveEffectiveWeather } from '@/lib/weather-atmosphere';
 import WeatherBackdropCanvas from './WeatherBackdropCanvas';
+import PWAInstallButton from './PWAInstallButton';
 
 interface AppShellProps {
   activeTab: ActiveTab;
@@ -34,6 +36,7 @@ interface AppShellProps {
   onToggleTheme: () => void;
   onOpenLocationModal: () => void;
   onOpenProfileModal: () => void;
+  isCloudSignedIn?: boolean;
   children: React.ReactNode;
 }
 
@@ -43,13 +46,14 @@ const NAV_ITEMS: Array<{
   icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>;
   delay: string;
 }> = [
-  { id: 'dashboard', label: 'Dashboard', icon: LayoutGrid, delay: '0.36s' },
-  { id: 'health', label: 'Health & Wellness Coach', icon: HeartPulse, delay: '0.40s' },
-  { id: 'assistant', label: 'AI Assistant', icon: MessageSquareText, delay: '0.44s' },
-  { id: 'routine', label: 'Daily Routine', icon: CalendarClock, delay: '0.48s' },
-  { id: 'indoor', label: 'Indoor Air', icon: Home, delay: '0.52s' },
-  { id: 'sustainable', label: 'Sustainable Choices', icon: Leaf, delay: '0.56s' },
-  { id: 'community', label: 'Community Impact', icon: Users, delay: '0.60s' },
+  { id: 'dashboard', label: 'Dashboard', icon: LayoutGrid, delay: '0.34s' },
+  { id: 'map', label: 'Air Map & Routes', icon: MapPin, delay: '0.38s' },
+  { id: 'health', label: 'Health & Wellness Coach', icon: HeartPulse, delay: '0.42s' },
+  { id: 'assistant', label: 'AI Assistant', icon: MessageSquareText, delay: '0.46s' },
+  { id: 'routine', label: 'Daily Routine', icon: CalendarClock, delay: '0.50s' },
+  { id: 'indoor', label: 'Indoor Air', icon: Home, delay: '0.54s' },
+  { id: 'sustainable', label: 'Sustainable Choices', icon: Leaf, delay: '0.58s' },
+  { id: 'community', label: 'Community Impact', icon: Users, delay: '0.62s' },
 ];
 
 function getAqiRingColor(aqi: number | null): string {
@@ -70,6 +74,7 @@ export default function AppShell({
   atmospherePreset,
   onOpenLocationModal,
   onOpenProfileModal,
+  isCloudSignedIn = false,
   children,
 }: AppShellProps) {
   const [avatarFailed, setAvatarFailed] = useState(false);
@@ -95,8 +100,8 @@ export default function AppShell({
     0,
     NAV_ITEMS.findIndex((n) => n.id === activeTab)
   );
-  // Pip aligns dynamically with each nav icon (logo top 22u + 44u + 40u margin = 106u start, 55u stride)
-  const pipTopU = 104 + activeIdx * 55;
+  // Pip aligns dynamically with each nav icon (logo top 22u + 44u + 34u margin = 100u start, 49u stride)
+  const pipTopU = 97 + activeIdx * 49;
 
   const isMorningOrDay = scene.backdropVariant === 'morning_day';
 
@@ -193,8 +198,8 @@ export default function AppShell({
           aria-label="Main navigation"
           className="lg-sidebar-nav flex flex-col items-center"
           style={{
-            marginTop: 'calc(40 * var(--u))',
-            gap: 'calc(32 * var(--u))',
+            marginTop: 'calc(34 * var(--u))',
+            gap: 'calc(26 * var(--u))',
           }}
         >
           {NAV_ITEMS.map((item) => {
@@ -330,11 +335,13 @@ export default function AppShell({
           </div>
         </div>
 
-        {/* Right Circular Glass Tools + Avatar */}
+        {/* Right Circular Glass Tools + PWA Install + Avatar */}
         <div
           className="lg-header-tools flex items-center shrink-0"
-          style={{ gap: 'calc(16 * var(--u))' }}
+          style={{ gap: 'calc(14 * var(--u))' }}
         >
+          <PWAInstallButton />
+
           <button
             type="button"
             onClick={onOpenLocationModal}
@@ -366,8 +373,12 @@ export default function AppShell({
           <button
             type="button"
             onClick={onOpenProfileModal}
-            aria-label="Household Preferences"
-            title="Household preferences & onboarding"
+            aria-label="Household Preferences and Cloud Sync"
+            title={
+              isCloudSignedIn
+                ? 'Household preferences & Cloud Sync active'
+                : 'Household preferences, family profiles & Google Sign-In'
+            }
             className="lg-tool anim-pop"
             style={{ '--d': '0.43s' } as React.CSSProperties}
           >
@@ -380,8 +391,11 @@ export default function AppShell({
           <button
             type="button"
             onClick={onOpenProfileModal}
-            aria-label="Open household profile"
-            className="lg-tool anim-pop overflow-hidden p-0 relative"
+            aria-label="Open household profile and cloud sync"
+            title={isCloudSignedIn ? 'Cloud Sync Active — Manage Family Profiles' : 'Manage Household & Sign In'}
+            className={`lg-tool anim-pop overflow-hidden p-0 relative ${
+              isCloudSignedIn ? 'ring-2 ring-emerald-300/80' : ''
+            }`}
             style={{ '--d': '0.495s' } as React.CSSProperties}
           >
             {!avatarFailed ? (

@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { AlertTriangle, ArrowRight, Home, ShieldCheck, Wind } from 'lucide-react';
 import type { AirQualityData, UserProfile } from '@/lib/types';
 import { buildIndoorGuidance, getVentilationDecision } from '@/lib/aqi-engine';
+import PhotoInspectorPanel from './PhotoInspectorPanel';
 
 interface IndoorAirViewProps {
   profile: UserProfile;
@@ -85,6 +86,9 @@ export default function IndoorAirView({
           </p>
         </div>
       </section>
+
+      {/* Multimodal AI Home, HEPA Filter & Sky Haze Photo Inspector */}
+      <PhotoInspectorPanel city={airQuality.city} currentAqi={airQuality.aqi} />
 
       {/* Segmented Filter */}
       <div className="flex flex-wrap items-center justify-between gap-4">

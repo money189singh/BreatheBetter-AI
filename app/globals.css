@@ -739,3 +739,41 @@ html.atmosphere-bright .lg-stage-img {
     transform: scaleX(1) !important;
   }
 }
+
+/* Clean print formatting for Doctor-Ready Weekly Report */
+@media print {
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  .no-print,
+  .lg-stage,
+  .lg-sidebar,
+  .lg-header {
+    display: none !important;
+  }
+
+  .print-report-surface {
+    position: static !important;
+    inset: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+
+  .print-report-surface * {
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+    background-color: transparent !important;
+    backdrop-filter: none !important;
+  }
+}
+

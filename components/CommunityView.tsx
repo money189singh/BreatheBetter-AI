@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Check, Plus, Send, Users } from 'lucide-react';
+import { Check, Cloud, Plus, Send, Users } from 'lucide-react';
 import type { CommunityTip } from '@/lib/types';
 import { WEEKLY_COMMUNITY_CHALLENGES } from '@/lib/aqi-engine';
 import type { ChallengeProgressMap } from '@/lib/storage';
@@ -10,6 +10,7 @@ interface CommunityViewProps {
   city: string;
   challengeProgress: ChallengeProgressMap;
   tips: CommunityTip[];
+  isCloudSignedIn?: boolean;
   onToggleJoinChallenge: (id: string) => void;
   onLogChallengeDay: (id: string, targetDays: number) => void;
   onAddTip: (tip: {
@@ -25,6 +26,7 @@ export default function CommunityView({
   city,
   challengeProgress,
   tips,
+  isCloudSignedIn = false,
   onToggleJoinChallenge,
   onLogChallengeDay,
   onAddTip,
@@ -199,6 +201,12 @@ export default function CommunityView({
                   <span>{item.category}</span>
                   <span aria-hidden="true">·</span>
                   <span>{item.isReference ? 'Reference tip' : item.createdAt}</span>
+                  {item.isCloudSynced && (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300/35 bg-emerald-500/18 px-2 py-0.5 text-[10px] font-medium text-emerald-100">
+                      <Cloud className="w-3 h-3" aria-hidden="true" />
+                      <span>Cloud Shared</span>
+                    </span>
+                  )}
                 </div>
                 <p className="text-sm text-white/95 leading-relaxed">{item.tip}</p>
                 <p className="text-xs text-sky-200 leading-relaxed">
@@ -213,7 +221,9 @@ export default function CommunityView({
           <div>
             <h2 className="text-base font-semibold text-white">Share a Practical Clean-Air Idea</h2>
             <p className="text-xs text-white/75 mt-0.5">
-              Save a practical local tip for your neighborhood or family board.
+              {isCloudSignedIn
+                ? 'Signed in — your tip publishes live to the shared Firestore community board.'
+                : 'Saves locally on this device. Sign in via Household Preferences to publish to the shared cloud board.'}
             </p>
           </div>
 

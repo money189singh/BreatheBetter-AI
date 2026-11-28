@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#041825"/>
+      <stop offset="55%" stop-color="#0a2d3d"/>
+      <stop offset="100%" stop-color="#05141e"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#34d399"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <circle cx="256" cy="256" r="168" fill="none" stroke="url(#ring)" stroke-width="18" opacity="0.92"/>
+  <path d="M150 225 C195 190, 265 190, 315 225 C340 242, 368 232, 376 212" fill="none" stroke="#ffffff" stroke-width="24" stroke-linecap="round"/>
+  <path d="M140 282 C192 248, 270 248, 326 282 C348 296, 372 288, 382 270" fill="none" stroke="#a7f3d0" stroke-width="22" stroke-linecap="round"/>
+  <text x="256" y="366" text-anchor="middle" fill="#ffffff" font-family="Inter,system-ui,sans-serif" font-size="68" font-weight="700" letter-spacing="8">AQI</text>
+</svg>

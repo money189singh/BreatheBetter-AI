@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import type { AirQualityData, ChatMessage, UserProfile } from '@/lib/types';
 import { classifyAqi, EXAMPLE_ASSISTANT_QUESTIONS } from '@/lib/aqi-engine';
+import VoiceCoachControl from './VoiceCoachControl';
 
 interface AssistantViewProps {
   profile: UserProfile;
@@ -19,6 +20,7 @@ interface AssistantViewProps {
   messages: ChatMessage[];
   isLoading: boolean;
   onSendQuestion: (question: string) => void;
+  onAppendVoiceTurn?: (transcript: string, answer: string) => void;
   onClearChat: () => void;
 }
 
@@ -28,6 +30,7 @@ export default function AssistantView({
   messages,
   isLoading,
   onSendQuestion,
+  onAppendVoiceTurn,
   onClearChat,
 }: AssistantViewProps) {
   const [input, setInput] = useState('');
@@ -116,6 +119,13 @@ export default function AssistantView({
             ))}
           </div>
         </div>
+
+        <VoiceCoachControl
+          city={airQuality.city}
+          currentAqi={airQuality.aqi}
+          pm25={airQuality.pm25}
+          onTranscriptAndAnswer={onAppendVoiceTurn}
+        />
       </form>
 
       {/* Conversation */}

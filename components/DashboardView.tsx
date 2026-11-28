@@ -35,10 +35,13 @@ import type {
   ActionPlanItem,
   ActiveTab,
   AirQualityData,
+  AlertSettings,
   AtmospherePresetId,
   ExposureLogEntry,
+  FamilyMemberProfile,
   UserProfile,
 } from '@/lib/types';
+import type { CalendarEventDraft } from '@/lib/alerts-scheduler';
 import {
   classifyAqi,
   estimateExposureReduction,
@@ -79,6 +82,11 @@ interface DashboardViewProps {
   weeklyHealthScore?: number | null;
   pollutionImpactLevel?: string;
   wellnessUserName?: string;
+  alertSettings: AlertSettings;
+  onUpdateAlertSettings: (next: AlertSettings) => void;
+  familyMembers: FamilyMemberProfile[];
+  onOpenCalendarSchedule: (draft: CalendarEventDraft) => void;
+  onOpenWeeklyReport: () => void;
   onRefreshLive: () => void;
   onOpenLocationModal: () => void;
   onAskAssistant: (question: string) => void;
@@ -171,6 +179,11 @@ export default function DashboardView({
   weeklyHealthScore,
   pollutionImpactLevel,
   wellnessUserName,
+  alertSettings,
+  onUpdateAlertSettings,
+  familyMembers,
+  onOpenCalendarSchedule,
+  onOpenWeeklyReport,
   onOpenLocationModal,
   onAskAssistant,
   onNavigate,
@@ -1315,6 +1328,11 @@ export default function DashboardView({
           weeklyHealthScore={weeklyHealthScore}
           pollutionImpactLevel={pollutionImpactLevel}
           wellnessUserName={wellnessUserName}
+          alertSettings={alertSettings}
+          onUpdateAlertSettings={onUpdateAlertSettings}
+          familyMembers={familyMembers}
+          onOpenCalendarSchedule={onOpenCalendarSchedule}
+          onOpenWeeklyReport={onOpenWeeklyReport}
           onNavigate={onNavigate}
           onOpenLocationModal={onOpenLocationModal}
         />

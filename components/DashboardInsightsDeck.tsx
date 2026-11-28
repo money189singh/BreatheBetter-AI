@@ -3,26 +3,35 @@
 import React from 'react';
 import {
   ArrowRight,
+  Bell,
+  BellOff,
+  Calendar,
   CalendarClock,
   Check,
   Clock,
   Compass,
+  FileText,
   Gauge,
   HeartPulse,
   Home,
   Leaf,
+  MapPin,
   MessageSquareText,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
+  Sun,
   Target,
+  Wind,
 } from 'lucide-react';
 import type {
   ActionPlanItem,
   ActiveTab,
   AirQualityData,
+  AlertSettings,
   ExposureEstimate,
   ExposureLogEntry,
+  FamilyMemberProfile,
   OutdoorWindowResult,
   UserProfile,
   VentilationDecision,
@@ -33,6 +42,12 @@ import {
   getDataStatusBadge,
   selectDailyCleanAirMission,
 } from '@/lib/dashboard-insights';
+import { buildMultiPollutantSummary } from '@/lib/pollutants-pollen';
+import {
+  buildCleanWindowCalendarDrafts,
+  evaluateSmartAlerts,
+  type CalendarEventDraft,
+} from '@/lib/alerts-scheduler';
 import PollutionExposureTracker from './PollutionExposureTracker';
 
 interface DashboardInsightsDeckProps {
@@ -54,6 +69,11 @@ interface DashboardInsightsDeckProps {
   weeklyHealthScore?: number | null;
   pollutionImpactLevel?: string;
   wellnessUserName?: string;
+  alertSettings: AlertSettings;
+  onUpdateAlertSettings: (next: AlertSettings) => void;
+  familyMembers: FamilyMemberProfile[];
+  onOpenCalendarSchedule: (draft: CalendarEventDraft) => void;
+  onOpenWeeklyReport: () => void;
   onNavigate: (tab: ActiveTab) => void;
   onOpenLocationModal: () => void;
   onOpenProfileModal?: () => void;
@@ -78,6 +98,11 @@ export default function DashboardInsightsDeck({
   weeklyHealthScore,
   pollutionImpactLevel,
   wellnessUserName,
+  alertSettings,
+  onUpdateAlertSettings,
+  familyMembers,
+  onOpenCalendarSchedule,
+  onOpenWeeklyReport,
   onNavigate,
   onOpenLocationModal,
 }: DashboardInsightsDeckProps) {
@@ -85,6 +110,38 @@ export default function DashboardInsightsDeck({
   const exposureIndicator = calculateExposureIndicator(airQuality.aqi, airQuality.pm25, exposure);
   const mission = selectDailyCleanAirMission(airQuality.aqi, profile, outdoorWindows);
   const dataStatus = getDataStatusBadge(airQuality.source, airQuality.updatedAt);
+  const pollutantCards = buildMultiPollutantSummary(airQuality.pollutants);
+  const hourlySrc =
+    airQuality.hourly && airQuality.hourly.length > 0
+      ? airQuality.hourly
+      : airQuality.hourlyAqiHistory ?? [];
+  const smartAlerts = evaluateSmartAlerts({
+    currentAqi: airQuality.aqi,
+    hourly: hourlySrc,
+    settings: alertSettings,
+    city: airQuality.city || profile.city,
+  });
+  const calendarDrafts = buildCleanWindowCalendarDrafts({
+    city: airQuality.city || profile.city,
+    hourly: hourlySrc,
+    currentAqi: airQuality.aqi,
+  });
+
+  const handleToggleBrowserAlerts = async () => {
+    if (alertSettings.browserNotificationsEnabled) {
+      onUpdateAlertSettings({ ...alertSettings, browserNotificationsEnabled: false });
+      return;
+    }
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      if (Notification.permission === 'default') {
+        const perm = await Notification.requestPermission();
+        if (perm !== 'granted') return;
+      } else if (Notification.permission === 'denied') {
+        return;
+      }
+    }
+    onUpdateAlertSettings({ ...alertSettings, browserNotificationsEnabled: true });
+  };
 
   const missionDone = completedMissionIds.includes(mission.id);
 
@@ -211,15 +268,72 @@ export default function DashboardInsightsDeck({
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => onNavigate('health')}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-white text-[#04121b] hover:bg-emerald-50 text-xs font-semibold transition cursor-pointer shrink-0"
-        >
-          <span>Open Health Hub</span>
-          <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={onOpenWeeklyReport}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full border border-white/25 bg-white/12 hover:bg-white/22 text-white text-xs font-semibold transition cursor-pointer"
+          >
+            <FileText className="w-3.5 h-3.5 text-sky-200" aria-hidden="true" />
+            <span>Doctor Weekly Report</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('health')}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-white text-[#04121b] hover:bg-emerald-50 text-xs font-semibold transition cursor-pointer"
+          >
+            <span>Open Health Hub</span>
+            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        </div>
       </div>
+
+      {/* Multi-Pollutant, Pollen & UV Intelligence Strip (Pillar 5) */}
+      <section aria-label="Multi-pollutant, UV, and pollen intelligence" className="lg-panel p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Sun className="w-4 h-4 text-sky-200" aria-hidden="true" />
+            <h3 className="text-sm font-semibold text-white">
+              Multi-Pollutant, UV &amp; Pollen Intelligence
+            </h3>
+          </div>
+          <span className="text-[11px] text-white/65">
+            Live Open-Meteo O₃ · NO₂ · SO₂ · UV · Regional Pollen
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+          {pollutantCards.map((card) => {
+            const levelBadgeClass =
+              card.level === 'low'
+                ? 'bg-emerald-500/20 border-emerald-300/35 text-emerald-100'
+                : card.level === 'moderate'
+                  ? 'bg-amber-500/20 border-amber-300/35 text-amber-100'
+                  : card.level === 'elevated'
+                    ? 'bg-orange-500/22 border-orange-300/40 text-orange-100'
+                    : card.level === 'high'
+                      ? 'bg-rose-500/25 border-rose-300/45 text-rose-100'
+                      : 'bg-white/10 border-white/20 text-white/75';
+            return (
+              <div
+                key={card.id}
+                className="rounded-2xl border border-white/14 bg-white/7 p-3.5 flex flex-col justify-between gap-2"
+              >
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="text-xs font-semibold text-white/90">{card.shortName}</span>
+                  <span
+                    className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold truncate ${levelBadgeClass}`}
+                  >
+                    {card.levelLabel}
+                  </span>
+                </div>
+                <p className="tabular-nums text-base font-bold text-white">{card.valueLabel}</p>
+                <p className="text-[11px] leading-snug text-white/72">{card.guidance}</p>
+              </div>
+            );
+          })}
+        </div>
+      </section>
 
       {/* Row 1: Prominent Today's Clean-Air Plan (7 cols) + Family Shield & Exposure Indicator (5 cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
@@ -345,6 +459,29 @@ export default function DashboardInsightsDeck({
                 </div>
               ))}
             </div>
+
+            {familyMembers.length > 0 && (
+              <div className="pt-2 border-t border-white/12 flex flex-wrap gap-1.5">
+                {familyMembers.map((m) => {
+                  const over = airQuality.aqi !== null && airQuality.aqi > m.safeAqiLimit;
+                  return (
+                    <span
+                      key={m.id}
+                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                        over
+                          ? 'border-amber-300/40 bg-amber-500/20 text-amber-100'
+                          : 'border-emerald-300/35 bg-emerald-500/18 text-emerald-100'
+                      }`}
+                    >
+                      <span>{m.name}</span>
+                      <span className="opacity-80">
+                        {over ? `> ${m.safeAqiLimit}` : `≤ ${m.safeAqiLimit}`}
+                      </span>
+                    </span>
+                  );
+                })}
+              </div>
+            )}
           </article>
 
           {/* 4. Pollution Exposure Indicator */}
@@ -491,6 +628,26 @@ export default function DashboardInsightsDeck({
               </div>
             )}
           </div>
+
+          {/* One-click Google Calendar Clean-Window Scheduling */}
+          <div className="pt-3 border-t border-white/12 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] text-white/70">Block this clean window in Google Calendar:</span>
+            <div className="flex flex-wrap gap-2">
+              {calendarDrafts.map((draft) => (
+                <button
+                  key={draft.id}
+                  type="button"
+                  onClick={() => onOpenCalendarSchedule(draft)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-sky-300/40 bg-sky-500/20 hover:bg-sky-500/32 px-3 py-1.5 text-[11px] font-semibold text-white transition cursor-pointer"
+                >
+                  <Calendar className="w-3 h-3 text-sky-200" aria-hidden="true" />
+                  <span>
+                    {draft.category === 'outdoor_walk' ? 'Schedule Walk' : 'Schedule Airing'}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
         </article>
 
         {/* 6. "Today's Clean Air Mission" Card */}
@@ -544,6 +701,84 @@ export default function DashboardInsightsDeck({
         </article>
       </div>
 
+      {/* Smart Smog Alerts & Household Threshold Controls (Pillar 3) */}
+      <section aria-label="Smart smog alerts and threshold controls" className="lg-panel p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Bell className="w-4 h-4 text-amber-200" aria-hidden="true" />
+            <div>
+              <h3 className="text-sm font-semibold text-white">
+                Smart Smog Alerts &amp; Clean-Window Watch
+              </h3>
+              <p className="text-xs text-white/70">
+                Customize your household AQI spike limit and optional browser notifications.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 text-xs">
+            <label className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5">
+              <span className="text-white/75">Alert AQI ≥</span>
+              <input
+                type="number"
+                min={25}
+                max={400}
+                step={5}
+                value={alertSettings.aqiSpikeThreshold}
+                onChange={(e) =>
+                  onUpdateAlertSettings({
+                    ...alertSettings,
+                    aqiSpikeThreshold: Math.max(25, Math.min(400, Number(e.target.value) || 100)),
+                  })
+                }
+                className="w-12 bg-transparent font-bold text-white focus:outline-none tabular-nums"
+              />
+            </label>
+
+            <button
+              type="button"
+              onClick={() => void handleToggleBrowserAlerts()}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 font-semibold transition cursor-pointer ${
+                alertSettings.browserNotificationsEnabled
+                  ? 'border-emerald-300/45 bg-emerald-500/22 text-emerald-100'
+                  : 'border-white/20 bg-white/10 text-white/85 hover:bg-white/20'
+              }`}
+            >
+              {alertSettings.browserNotificationsEnabled ? (
+                <Bell className="w-3.5 h-3.5" aria-hidden="true" />
+              ) : (
+                <BellOff className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+              <span>
+                {alertSettings.browserNotificationsEnabled ? 'Alerts Enabled' : 'Enable Browser Alerts'}
+              </span>
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {smartAlerts.map((al) => {
+            const tone =
+              al.severity === 'critical'
+                ? 'border-rose-300/40 bg-rose-500/18'
+                : al.severity === 'warning'
+                  ? 'border-amber-300/40 bg-amber-500/18'
+                  : al.severity === 'positive'
+                    ? 'border-emerald-300/40 bg-emerald-500/16'
+                    : 'border-white/16 bg-white/8';
+            return (
+              <div key={al.id} className={`rounded-2xl border p-3.5 space-y-1 ${tone}`}>
+                <p className="text-xs font-semibold text-white flex items-center gap-1.5">
+                  <Wind className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>{al.title}</span>
+                </p>
+                <p className="text-xs text-white/80 leading-relaxed">{al.detail}</p>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
       {/* 7. Quick-Action Section */}
       <div className="lg-panel p-4 sm:p-5 space-y-3">
         <div className="flex items-center justify-between gap-2">
@@ -554,7 +789,23 @@ export default function DashboardInsightsDeck({
           <span className="text-[11px] text-white/65">Jump directly to guided tools</span>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+          <button
+            type="button"
+            onClick={() => onNavigate('map')}
+            className="group text-left rounded-2xl bg-sky-400/15 hover:bg-sky-400/25 border border-sky-300/30 p-3.5 transition flex items-start gap-3 cursor-pointer"
+          >
+            <span className="w-9 h-9 rounded-xl bg-sky-400/20 border border-sky-300/35 flex items-center justify-center shrink-0 text-sky-100">
+              <MapPin className="w-4 h-4" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-white truncate">Air Map &amp; Routes</p>
+              <p className="text-[11px] text-white/75 mt-0.5 leading-snug">
+                Home, office &amp; safer routes
+              </p>
+            </div>
+          </button>
+
           {quickActions.map((qa) => {
             const Icon = qa.icon;
             return (

@@ -1,8 +1,11 @@
 import type {
+  AlertSettings,
   CommunityTip,
   ExposureLogEntry,
+  FamilyMemberProfile,
   HealthCheckInEntry,
   UserProfile,
+  WatchlistPlace,
   WellnessProfile,
 } from './types';
 
@@ -17,6 +20,9 @@ const KEYS = {
   EXPOSURE_LOGS: 'breathebetter_exposure_logs_v1',
   WELLNESS_PROFILE: 'breathebetter_wellness_profile_v1',
   HEALTH_CHECKINS: 'breathebetter_health_checkins_v1',
+  WATCHLIST: 'breathebetter_watchlist_v2',
+  FAMILY_MEMBERS: 'breathebetter_family_members_v2',
+  ALERT_SETTINGS: 'breathebetter_alert_settings_v2',
 };
 
 function isBrowser(): boolean {
@@ -282,3 +288,107 @@ export function saveHealthCheckIns(entries: HealthCheckInEntry[]): void {
     // Ignore
   }
 }
+
+const VALID_WATCHLIST_ROLES = new Set(['home', 'office', 'school', 'custom']);
+const VALID_AGE_GROUPS = new Set(['infant', 'child', 'adult', 'older_adult']);
+const VALID_SENSITIVITIES = new Set(['standard', 'sensitive', 'high_risk']);
+
+export function loadWatchlist(): WatchlistPlace[] | null {
+  if (!isBrowser()) return null;
+  try {
+    const raw = window.localStorage.getItem(KEYS.WATCHLIST);
+    if (raw === null) return null;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return null;
+    return parsed.filter((item): item is WatchlistPlace => {
+      if (!item || typeof item !== 'object') return false;
+      const w = item as Record<string, unknown>;
+      return (
+        typeof w.id === 'string' &&
+        typeof w.label === 'string' &&
+        typeof w.city === 'string' &&
+        typeof w.role === 'string' &&
+        VALID_WATCHLIST_ROLES.has(w.role)
+      );
+    });
+  } catch {
+    return null;
+  }
+}
+
+export function saveWatchlist(items: WatchlistPlace[]): void {
+  if (!isBrowser()) return;
+  try {
+    window.localStorage.setItem(KEYS.WATCHLIST, JSON.stringify(items.slice(0, 10)));
+  } catch {
+    // Ignore
+  }
+}
+
+export function loadFamilyMembers(): FamilyMemberProfile[] {
+  if (!isBrowser()) return [];
+  try {
+    const raw = window.localStorage.getItem(KEYS.FAMILY_MEMBERS);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is FamilyMemberProfile => {
+      if (!item || typeof item !== 'object') return false;
+      const m = item as Record<string, unknown>;
+      return (
+        typeof m.id === 'string' &&
+        typeof m.name === 'string' &&
+        typeof m.ageGroup === 'string' &&
+        VALID_AGE_GROUPS.has(m.ageGroup) &&
+        typeof m.sensitivityLevel === 'string' &&
+        VALID_SENSITIVITIES.has(m.sensitivityLevel) &&
+        typeof m.safeAqiLimit === 'number' &&
+        Number.isFinite(m.safeAqiLimit)
+      );
+    });
+  } catch {
+    return [];
+  }
+}
+
+export function saveFamilyMembers(members: FamilyMemberProfile[]): void {
+  if (!isBrowser()) return;
+  try {
+    window.localStorage.setItem(KEYS.FAMILY_MEMBERS, JSON.stringify(members.slice(0, 20)));
+  } catch {
+    // Ignore
+  }
+}
+
+export function loadAlertSettings(): AlertSettings | null {
+  if (!isBrowser()) return null;
+  try {
+    const raw = window.localStorage.getItem(KEYS.ALERT_SETTINGS);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object') return null;
+    if (
+      typeof parsed.aqiSpikeThreshold !== 'number' ||
+      typeof parsed.cleanWindowThreshold !== 'number'
+    ) {
+      return null;
+    }
+    return {
+      aqiSpikeThreshold: Math.max(25, Math.min(400, Math.round(parsed.aqiSpikeThreshold))),
+      cleanWindowThreshold: Math.max(20, Math.min(200, Math.round(parsed.cleanWindowThreshold))),
+      browserNotificationsEnabled: Boolean(parsed.browserNotificationsEnabled),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveAlertSettings(settings: AlertSettings): void {
+  if (!isBrowser()) return;
+  try {
+    window.localStorage.setItem(KEYS.ALERT_SETTINGS, JSON.stringify(settings));
+  } catch {
+    // Ignore
+  }
+}
+

@@ -136,6 +136,73 @@ export type AtmospherePresetId =
   | 'starry_night'
   | 'windy_snow';
 
+export interface PollenSnapshot {
+  available: boolean;
+  grass: number | null;
+  birch: number | null;
+  alder: number | null;
+  mugwort: number | null;
+  olive: number | null;
+  ragweed: number | null;
+}
+
+export interface PollutantsAndPollen {
+  ozoneUgM3: number | null;
+  no2UgM3: number | null;
+  so2UgM3: number | null;
+  uvIndex: number | null;
+  uvIndexMax: number | null;
+  pollen: PollenSnapshot;
+}
+
+export type WatchlistRole = 'home' | 'office' | 'school' | 'custom';
+
+export interface WatchlistPlace {
+  id: string;
+  label: string;
+  role: WatchlistRole;
+  city: string;
+  latitude: number | null;
+  longitude: number | null;
+  aqi: number | null;
+  pm25: number | null;
+  ozoneUgM3: number | null;
+  uvIndex: number | null;
+  conditionLabel: string | null;
+  source: DataSourceType;
+  updatedAt: string | null;
+}
+
+export type FamilyMemberAgeGroup = 'infant' | 'child' | 'adult' | 'older_adult';
+export type FamilySensitivityLevel = 'standard' | 'sensitive' | 'high_risk';
+
+export interface FamilyMemberProfile {
+  id: string;
+  name: string;
+  ageGroup: FamilyMemberAgeGroup;
+  sensitivityLevel: FamilySensitivityLevel;
+  safeAqiLimit: number;
+  primaryLocation?: string;
+  notes?: string;
+}
+
+export interface AlertSettings {
+  aqiSpikeThreshold: number;
+  cleanWindowThreshold: number;
+  browserNotificationsEnabled: boolean;
+}
+
+export type PhotoInspectionMode = 'room_placement' | 'filter_check' | 'sky_haze';
+
+export interface PhotoInspectionResult {
+  mode: PhotoInspectionMode;
+  summary: string;
+  conditionRating: 'good' | 'attention' | 'replace_soon' | 'high_haze';
+  findings: Array<{ title: string; detail: string; impact: string }>;
+  zeroCostTips: string[];
+  caveat: string;
+}
+
 export interface AirQualityData {
   city: string;
   region?: string;
@@ -145,6 +212,7 @@ export interface AirQualityData {
   aqi: number | null;
   pm25: number | null;
   pm10: number | null;
+  pollutants?: PollutantsAndPollen;
   weather: WeatherSnapshot;
   hourly: HourlyAqiPoint[];
   hourlyAqiHistory?: HourlyAqiPoint[];
@@ -351,16 +419,19 @@ export interface CommunityChallenge {
 export interface CommunityTip {
   id: string;
   author: string;
+  authorId?: string;
   neighborhood: string;
   category: string;
   tip: string;
   impact: string;
   createdAt: string;
   isReference: boolean;
+  isCloudSynced?: boolean;
 }
 
 export type ActiveTab =
   | 'dashboard'
+  | 'map'
   | 'health'
   | 'assistant'
   | 'routine'

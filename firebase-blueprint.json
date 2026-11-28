@@ -1,0 +1,274 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "User Account Profile & Sync State",
+      "description": "Private household air-quality profile, watchlist cities, and alert thresholds owned strictly by the authenticated user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the account owner."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Preferred greeting name."
+        },
+        "city": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Primary monitored city."
+        },
+        "householdType": {
+          "type": "string",
+          "enum": ["family", "individual", "students", "elderly"]
+        },
+        "dailyRoutine": {
+          "type": "string",
+          "enum": ["office", "school", "wfh", "outdoor"]
+        },
+        "travelMethod": {
+          "type": "string",
+          "enum": ["walking", "bicycle", "public_transport", "car", "two_wheeler"]
+        },
+        "outdoorActivity": {
+          "type": "string",
+          "enum": ["rarely", "few_times_week", "daily_walks", "daily_exercise"]
+        },
+        "monthlyBudget": {
+          "type": "string",
+          "enum": ["zero_low_cost", "under_25", "25_to_75", "over_75"]
+        },
+        "alertAqiThreshold": {
+          "type": "number",
+          "description": "AQI threshold (25-400) for smog spike alerts."
+        },
+        "cleanWindowThreshold": {
+          "type": "number",
+          "description": "AQI threshold (20-200) for clean outdoor window alerts."
+        },
+        "watchlistCities": {
+          "type": "array",
+          "description": "Up to 8 saved watchlist city labels."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "city", "alertAqiThreshold", "cleanWindowThreshold", "createdAt", "updatedAt"]
+    },
+    "FamilyMember": {
+      "title": "Household Family Member Profile",
+      "description": "Individual family member air-sensitivity profile under a user household.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "ageGroup": {
+          "type": "string",
+          "enum": ["infant", "child", "adult", "older_adult"]
+        },
+        "sensitivityLevel": {
+          "type": "string",
+          "enum": ["standard", "sensitive", "high_risk"]
+        },
+        "safeAqiLimit": {
+          "type": "number"
+        },
+        "primaryLocation": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "ageGroup", "sensitivityLevel", "safeAqiLimit", "createdAt", "updatedAt"]
+    },
+    "ExposureLog": {
+      "title": "Pollution Exposure Log",
+      "description": "Individual logged outdoor activity or commute exposure entry.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dateIso": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10
+        },
+        "startHour": {
+          "type": "number"
+        },
+        "durationMinutes": {
+          "type": "number"
+        },
+        "travelMode": {
+          "type": "string",
+          "enum": ["walking", "bicycle", "public_transport", "car", "two_wheeler"]
+        },
+        "activityType": {
+          "type": "string",
+          "enum": ["commute", "outdoor_walk", "school_run", "outdoor_exercise", "errands"]
+        },
+        "routeName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "woreN95Mask": {
+          "type": "boolean"
+        },
+        "aqiAtTime": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "dateIso", "startHour", "durationMinutes", "travelMode", "activityType", "woreN95Mask", "createdAt"]
+    },
+    "HealthCheckIn": {
+      "title": "Daily Health Check-In",
+      "description": "Daily symptom, energy, sleep, and respiratory check-in owned by the user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dateIso": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10
+        },
+        "energy": {
+          "type": "number"
+        },
+        "sleepQuality": {
+          "type": "number"
+        },
+        "stress": {
+          "type": "number"
+        },
+        "dietQuality": {
+          "type": "number"
+        },
+        "breathingComfort": {
+          "type": "number"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "dateIso", "energy", "sleepQuality", "stress", "dietQuality", "breathingComfort", "createdAt"]
+    },
+    "SharedCommunityTip": {
+      "title": "Shared Neighborhood Clean-Air Tip",
+      "description": "Community-contributed practical clean-air tip visible to signed-in neighbors.",
+      "type": "object",
+      "properties": {
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "author": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "neighborhood": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "tip": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 400
+        },
+        "impact": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["public"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["authorId", "author", "neighborhood", "category", "tip", "impact", "visibility", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Private user account profile, alert thresholds, and saved watchlist cities."
+    },
+    "/users/{userId}/familyMembers/{memberId}": {
+      "schema": { "$ref": "#/entities/FamilyMember" },
+      "description": "Individual household member sensitivity profiles owned by userId."
+    },
+    "/users/{userId}/exposureLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ExposureLog" },
+      "description": "User-owned daily pollution exposure logs."
+    },
+    "/users/{userId}/healthCheckIns/{checkInId}": {
+      "schema": { "$ref": "#/entities/HealthCheckIn" },
+      "description": "User-owned daily wellness and respiratory check-ins."
+    },
+    "/communityTips/{tipId}": {
+      "schema": { "$ref": "#/entities/SharedCommunityTip" },
+      "description": "Shared neighborhood clean-air tips contributed by verified signed-in users."
+    }
+  }
+}

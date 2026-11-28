@@ -117,7 +117,24 @@ export async function GET(request: NextRequest) {
     const aqiUrl = new URL('https://air-quality-api.open-meteo.com/v1/air-quality');
     aqiUrl.searchParams.set('latitude', String(latitude));
     aqiUrl.searchParams.set('longitude', String(longitude));
-    aqiUrl.searchParams.set('current', 'us_aqi,pm2_5,pm10');
+    aqiUrl.searchParams.set(
+      'current',
+      [
+        'us_aqi',
+        'pm2_5',
+        'pm10',
+        'ozone',
+        'nitrogen_dioxide',
+        'sulphur_dioxide',
+        'uv_index',
+        'alder_pollen',
+        'birch_pollen',
+        'grass_pollen',
+        'mugwort_pollen',
+        'olive_pollen',
+        'ragweed_pollen',
+      ].join(',')
+    );
     aqiUrl.searchParams.set('hourly', 'us_aqi,pm2_5');
     aqiUrl.searchParams.set('timezone', 'auto');
     aqiUrl.searchParams.set('past_days', '6');
@@ -166,6 +183,7 @@ export async function GET(request: NextRequest) {
         'precipitation_sum',
         'precipitation_probability_max',
         'wind_speed_10m_max',
+        'uv_index_max',
         'sunrise',
         'sunset',
       ].join(',')
@@ -198,6 +216,16 @@ export async function GET(request: NextRequest) {
         us_aqi?: number | null;
         pm2_5?: number | null;
         pm10?: number | null;
+        ozone?: number | null;
+        nitrogen_dioxide?: number | null;
+        sulphur_dioxide?: number | null;
+        uv_index?: number | null;
+        alder_pollen?: number | null;
+        birch_pollen?: number | null;
+        grass_pollen?: number | null;
+        mugwort_pollen?: number | null;
+        olive_pollen?: number | null;
+        ragweed_pollen?: number | null;
       };
       hourly?: {
         time?: string[];
@@ -242,6 +270,7 @@ export async function GET(request: NextRequest) {
         precipitation_sum?: Array<number | null>;
         precipitation_probability_max?: Array<number | null>;
         wind_speed_10m_max?: Array<number | null>;
+        uv_index_max?: Array<number | null>;
         sunrise?: string[];
         sunset?: string[];
       };
@@ -457,6 +486,26 @@ export async function GET(request: NextRequest) {
       dailyAqiHistory
     );
 
+    const numOrNull = (v: number | null | undefined, decimals = 1): number | null =>
+      typeof v === 'number' && Number.isFinite(v)
+        ? Math.round(v * 10 ** decimals) / 10 ** decimals
+        : null;
+
+    const pollenGrass = numOrNull(aqiJson.current?.grass_pollen, 1);
+    const pollenBirch = numOrNull(aqiJson.current?.birch_pollen, 1);
+    const pollenAlder = numOrNull(aqiJson.current?.alder_pollen, 1);
+    const pollenMugwort = numOrNull(aqiJson.current?.mugwort_pollen, 1);
+    const pollenOlive = numOrNull(aqiJson.current?.olive_pollen, 1);
+    const pollenRagweed = numOrNull(aqiJson.current?.ragweed_pollen, 1);
+    const hasPollenCoverage = [
+      pollenGrass,
+      pollenBirch,
+      pollenAlder,
+      pollenMugwort,
+      pollenOlive,
+      pollenRagweed,
+    ].some((val) => val !== null);
+
     const payload: AirQualityData = {
       city: resolvedCity,
       region: resolvedRegion || undefined,
@@ -466,6 +515,22 @@ export async function GET(request: NextRequest) {
       aqi: currentAqi,
       pm25: currentPm25,
       pm10: currentPm10,
+      pollutants: {
+        ozoneUgM3: numOrNull(aqiJson.current?.ozone, 1),
+        no2UgM3: numOrNull(aqiJson.current?.nitrogen_dioxide, 1),
+        so2UgM3: numOrNull(aqiJson.current?.sulphur_dioxide, 1),
+        uvIndex: numOrNull(aqiJson.current?.uv_index, 1),
+        uvIndexMax: numOrNull(weatherJson?.daily?.uv_index_max?.[0], 1),
+        pollen: {
+          available: hasPollenCoverage,
+          grass: pollenGrass,
+          birch: pollenBirch,
+          alder: pollenAlder,
+          mugwort: pollenMugwort,
+          olive: pollenOlive,
+          ragweed: pollenRagweed,
+        },
+      },
       weather: {
         temperatureC:
           typeof weatherJson?.current?.temperature_2m === 'number'

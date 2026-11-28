@@ -2,20 +2,32 @@
 
 import React, { useState } from 'react';
 import { Check, RotateCcw, X } from 'lucide-react';
+import type { User } from 'firebase/auth';
 import type {
   AirQualityBudget,
   ConcernType,
   DailyRoutineType,
+  FamilyMemberProfile,
   HouseholdType,
   IndoorFacility,
   OutdoorActivityFrequency,
   TravelMethod,
   UserProfile,
 } from '@/lib/types';
+import FamilyCloudPanel from './FamilyCloudPanel';
 
 interface ProfileModalProps {
   open: boolean;
   profile: UserProfile;
+  currentAqi: number | null;
+  authUser: User | null;
+  authBusy: boolean;
+  cloudSynced: boolean;
+  familyMembers: FamilyMemberProfile[];
+  onSignInGoogle: () => Promise<void>;
+  onSignOut: () => Promise<void>;
+  onAddFamilyMember: (member: FamilyMemberProfile) => void;
+  onRemoveFamilyMember: (id: string) => void;
   onClose: () => void;
   onSave: (profile: UserProfile) => void;
   onRestartOnboarding: () => void;
@@ -76,6 +88,15 @@ const BUDGET_LABELS: Array<{ value: AirQualityBudget; label: string }> = [
 export default function ProfileModal({
   open,
   profile,
+  currentAqi,
+  authUser,
+  authBusy,
+  cloudSynced,
+  familyMembers,
+  onSignInGoogle,
+  onSignOut,
+  onAddFamilyMember,
+  onRemoveFamilyMember,
   onClose,
   onSave,
   onRestartOnboarding,
@@ -117,6 +138,20 @@ export default function ProfileModal({
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
+        </div>
+
+        <div className="px-6 pt-5">
+          <FamilyCloudPanel
+            authUser={authUser}
+            authBusy={authBusy}
+            cloudSynced={cloudSynced}
+            currentAqi={currentAqi}
+            familyMembers={familyMembers}
+            onSignInGoogle={onSignInGoogle}
+            onSignOut={onSignOut}
+            onAddFamilyMember={onAddFamilyMember}
+            onRemoveFamilyMember={onRemoveFamilyMember}
+          />
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-5">

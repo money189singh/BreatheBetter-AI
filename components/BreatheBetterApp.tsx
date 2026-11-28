@@ -1,18 +1,22 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+import type { User } from 'firebase/auth';
 import type {
   ActiveTab,
   AirQualityData,
+  AlertSettings,
   AtmospherePresetId,
   ChatMessage,
   CommunityTip,
   DailyRoutinePlan,
   ExposureLogEntry,
+  FamilyMemberProfile,
   HealthCheckInEntry,
   HealthCoachMessage,
   UserProfile,
+  WatchlistPlace,
   WellnessProfile,
 } from '@/lib/types';
 import {
@@ -27,22 +31,43 @@ import {
   buildWeeklyHealthSummary,
 } from '@/lib/health-wellness';
 import {
+  getDefaultAlertSettings,
+  type CalendarEventDraft,
+} from '@/lib/alerts-scheduler';
+import {
+  deleteFamilyMemberCloud,
+  publishSharedCommunityTip,
+  saveFamilyMemberCloud,
+  signInWithGoogleWorkspace,
+  signOutAccount,
+  subscribeAuth,
+  subscribeFamilyMembers,
+  subscribeSharedCommunityTips,
+  syncUserAccountToCloud,
+} from '@/lib/firebase';
+import {
   type ChallengeProgressMap,
+  loadAlertSettings,
   loadChallengeProgress,
   loadExposureLogs,
+  loadFamilyMembers,
   loadHealthCheckIns,
   loadProfile,
   loadStringArray,
   loadTheme,
   loadUserCommunityTips,
+  loadWatchlist,
   loadWellnessProfile,
+  saveAlertSettings,
   saveChallengeProgress,
   saveExposureLogs,
+  saveFamilyMembers,
   saveHealthCheckIns,
   saveProfile,
   saveStringArray,
   saveTheme,
   saveUserCommunityTips,
+  saveWatchlist,
   saveWellnessProfile,
 } from '@/lib/storage';
 import OnboardingFlow from './OnboardingFlow';
@@ -50,6 +75,7 @@ import InteractiveHealthGreeting from './InteractiveHealthGreeting';
 import HealthCompanionView from './HealthCompanionView';
 import AppShell from './AppShell';
 import DashboardView from './DashboardView';
+import WatchlistMapView from './WatchlistMapView';
 import AssistantView from './AssistantView';
 import RoutinePlannerView from './RoutinePlannerView';
 import IndoorAirView from './IndoorAirView';
@@ -57,6 +83,8 @@ import SustainableView from './SustainableView';
 import CommunityView from './CommunityView';
 import LocationAqiModal from './LocationAqiModal';
 import ProfileModal from './ProfileModal';
+import CalendarScheduleModal from './CalendarScheduleModal';
+import WeeklyReportModal from './WeeklyReportModal';
 
 function formatShortTime(): string {
   return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -118,6 +146,19 @@ export default function BreatheBetterApp() {
   const [locationModalOpen, setLocationModalOpen] = useState(false);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [atmospherePreset, setAtmospherePreset] = useState<AtmospherePresetId>('live');
+
+  // BreatheBetter AI 2.0 state: Cloud Auth, Family Profiles, Watchlist, Smart Alerts, Modals
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [cloudSynced, setCloudSynced] = useState(false);
+  const [familyMembers, setFamilyMembers] = useState<FamilyMemberProfile[]>([]);
+  const [cloudTips, setCloudTips] = useState<CommunityTip[]>([]);
+  const [watchlist, setWatchlist] = useState<WatchlistPlace[]>([]);
+  const [alertSettings, setAlertSettings] = useState<AlertSettings>(() =>
+    getDefaultAlertSettings(DEFAULT_PROFILE)
+  );
+  const [calendarDraft, setCalendarDraft] = useState<CalendarEventDraft | null>(null);
+  const [weeklyReportOpen, setWeeklyReportOpen] = useState(false);
 
   // Sync theme to <html> class
   const applyTheme = useCallback((next: 'light' | 'dark') => {
@@ -237,6 +278,16 @@ export default function BreatheBetterApp() {
         setHealthCheckIns(savedHealth);
         setHasStoredHealthCheckIns(true);
       }
+      const savedWatchlist = loadWatchlist();
+      if (savedWatchlist && savedWatchlist.length > 0) {
+        setWatchlist(savedWatchlist);
+      }
+      const savedMembers = loadFamilyMembers();
+      if (savedMembers.length > 0) {
+        setFamilyMembers(savedMembers);
+      }
+      const savedAlerts = loadAlertSettings();
+      setAlertSettings(savedAlerts ?? getDefaultAlertSettings(effectiveProfile));
       setHydrated(true);
 
       if (effectiveProfile.onboardingCompleted && effectiveWellness.completedFirstGreeting) {
@@ -247,6 +298,128 @@ export default function BreatheBetterApp() {
       cancelled = true;
     };
   }, [autostart, fetchLiveAqi]);
+
+  // Derive effective watchlist combining live Home pin with saved additional pins (no effect setState)
+  const effectiveWatchlist = useMemo<WatchlistPlace[]>(() => {
+    const otherPins = watchlist.filter((p) => p.role !== 'home');
+    const savedHome = watchlist.find((p) => p.role === 'home');
+    if (!airQuality.city) return watchlist;
+    const homeEntry: WatchlistPlace = {
+      id: savedHome?.id ?? 'wl_home_primary',
+      label: `Home · ${airQuality.city}`,
+      role: 'home',
+      city: airQuality.city,
+      latitude: airQuality.latitude ?? savedHome?.latitude ?? null,
+      longitude: airQuality.longitude ?? savedHome?.longitude ?? null,
+      aqi: airQuality.aqi,
+      pm25: airQuality.pm25,
+      ozoneUgM3: airQuality.pollutants?.ozoneUgM3 ?? null,
+      uvIndex: airQuality.pollutants?.uvIndex ?? null,
+      conditionLabel: airQuality.weather.conditionLabel,
+      source: airQuality.source,
+      updatedAt: airQuality.updatedAt,
+    };
+    return [homeEntry, ...otherPins];
+  }, [watchlist, airQuality]);
+
+  const cloudSyncRef = useRef({
+    profile,
+    alertSettings,
+    watchlistCities: effectiveWatchlist.map((w) => w.city),
+    userName: wellnessProfile.userName,
+  });
+
+  useEffect(() => {
+    cloudSyncRef.current = {
+      profile,
+      alertSettings,
+      watchlistCities: effectiveWatchlist.map((w) => w.city),
+      userName: wellnessProfile.userName,
+    };
+  }, [profile, alertSettings, effectiveWatchlist, wellnessProfile.userName]);
+
+  // Subscribe to Firebase Auth + Cloud Firestore family members & shared community tips
+  useEffect(() => {
+    const unsubAuth = subscribeAuth((user) => {
+      setAuthUser(user);
+      if (!user) {
+        setCloudSynced(false);
+        setCloudTips([]);
+      }
+    });
+    return () => unsubAuth();
+  }, []);
+
+  useEffect(() => {
+    if (!authUser) return;
+    const unsubMembers = subscribeFamilyMembers(
+      authUser.uid,
+      (cloudMembers) => {
+        setCloudSynced(true);
+        if (cloudMembers.length > 0) {
+          setFamilyMembers(cloudMembers);
+          saveFamilyMembers(cloudMembers);
+        }
+      },
+      () => {
+        // Fallback smoothly to local storage if rules/network block
+      }
+    );
+    const unsubTips = subscribeSharedCommunityTips(
+      (tips) => {
+        setCloudTips(tips);
+      },
+      () => {
+        // Ignore transient offline errors
+      }
+    );
+
+    const latest = cloudSyncRef.current;
+    void syncUserAccountToCloud({
+      userId: authUser.uid,
+      displayName: authUser.displayName || latest.userName || 'Household',
+      profile: latest.profile,
+      alertSettings: latest.alertSettings,
+      watchlistCities: latest.watchlistCities,
+    })
+      .then(() => setCloudSynced(true))
+      .catch(() => {
+        // Keep local mode working seamlessly
+      });
+
+    return () => {
+      unsubMembers();
+      unsubTips();
+    };
+  }, [authUser, profile.city, alertSettings.aqiSpikeThreshold]);
+
+  // Optional browser notification when live AQI breaches user's threshold
+  useEffect(() => {
+    if (
+      !alertSettings.browserNotificationsEnabled ||
+      airQuality.source !== 'live' ||
+      airQuality.aqi === null ||
+      airQuality.aqi < alertSettings.aqiSpikeThreshold
+    ) {
+      return;
+    }
+    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+      try {
+        new Notification(`BreatheBetter Alert: ${airQuality.city} AQI ${airQuality.aqi}`, {
+          body: `Air quality exceeded your ${alertSettings.aqiSpikeThreshold} threshold. Close windows and use HEPA filtration.`,
+          icon: '/pwa-192x192.png',
+        });
+      } catch {
+        // Ignore restricted notification environments
+      }
+    }
+  }, [
+    alertSettings.browserNotificationsEnabled,
+    alertSettings.aqiSpikeThreshold,
+    airQuality.aqi,
+    airQuality.city,
+    airQuality.source,
+  ]);
 
   const actions = useMemo(
     () => buildPersonalizedBaselineActions(airQuality.aqi, profile),
@@ -261,8 +434,8 @@ export default function BreatheBetterApp() {
   const activeRoutinePlan = aiRoutinePlan ?? baselineRoutine;
 
   const allCommunityTips = useMemo(
-    () => [...userTips, ...INITIAL_COMMUNITY_TIPS],
-    [userTips]
+    () => [...cloudTips, ...userTips, ...INITIAL_COMMUNITY_TIPS],
+    [cloudTips, userTips]
   );
 
   // Derive starter sample week dynamically when user hasn't saved custom exposure logs yet
@@ -638,6 +811,35 @@ export default function BreatheBetterApp() {
     tip: string;
     impact: string;
   }) => {
+    if (authUser) {
+      void publishSharedCommunityTip({
+        authorId: authUser.uid,
+        author: tipInput.author || authUser.displayName || 'Neighbor',
+        neighborhood: tipInput.neighborhood,
+        category: tipInput.category,
+        tip: tipInput.tip,
+        impact: tipInput.impact,
+      }).catch(() => {
+        // Fallback locally if offline
+        const fallbackTip: CommunityTip = {
+          id: `user-tip-${Date.now()}`,
+          author: tipInput.author,
+          neighborhood: tipInput.neighborhood,
+          category: tipInput.category,
+          tip: tipInput.tip,
+          impact: tipInput.impact,
+          createdAt: 'Saved locally today',
+          isReference: false,
+        };
+        setUserTips((prev) => {
+          const next = [fallbackTip, ...prev];
+          saveUserCommunityTips(next);
+          return next;
+        });
+      });
+      return;
+    }
+
     const newTip: CommunityTip = {
       id: `user-tip-${Date.now()}`,
       author: tipInput.author,
@@ -653,6 +855,95 @@ export default function BreatheBetterApp() {
       saveUserCommunityTips(next);
       return next;
     });
+  };
+
+  // v2 Handlers: Cloud Auth, Family Member Profiles, Watchlist, Alerts, Voice Turn
+  const handleSignInGoogle = async () => {
+    setAuthBusy(true);
+    try {
+      await signInWithGoogleWorkspace();
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    setAuthBusy(true);
+    try {
+      await signOutAccount();
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleAddFamilyMember = (member: FamilyMemberProfile) => {
+    setFamilyMembers((prev) => {
+      const next = [...prev, member];
+      saveFamilyMembers(next);
+      return next;
+    });
+    if (authUser) {
+      void saveFamilyMemberCloud(authUser.uid, member).catch(() => {});
+    }
+  };
+
+  const handleRemoveFamilyMember = (id: string) => {
+    setFamilyMembers((prev) => {
+      const next = prev.filter((m) => m.id !== id);
+      saveFamilyMembers(next);
+      return next;
+    });
+    if (authUser) {
+      void deleteFamilyMemberCloud(authUser.uid, id).catch(() => {});
+    }
+  };
+
+  const handleAddWatchlistPlace = (place: WatchlistPlace) => {
+    setWatchlist((prev) => {
+      const next = [...prev, place];
+      saveWatchlist(next);
+      return next;
+    });
+  };
+
+  const handleUpdateWatchlistPlace = (place: WatchlistPlace) => {
+    setWatchlist((prev) => {
+      const next = prev.map((p) => (p.id === place.id ? place : p));
+      saveWatchlist(next);
+      return next;
+    });
+  };
+
+  const handleRemoveWatchlistPlace = (id: string) => {
+    setWatchlist((prev) => {
+      const next = prev.filter((p) => p.id !== id);
+      saveWatchlist(next);
+      return next;
+    });
+  };
+
+  const handleUpdateAlertSettings = (next: AlertSettings) => {
+    setAlertSettings(next);
+    saveAlertSettings(next);
+  };
+
+  const handleAppendVoiceTurn = (transcript: string, answer: string) => {
+    const now = formatShortTime();
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: `u-voice-${Date.now()}`,
+        role: 'user',
+        content: `🎤 ${transcript}`,
+        createdAt: now,
+      },
+      {
+        id: `a-voice-${Date.now() + 1}`,
+        role: 'assistant',
+        content: answer,
+        createdAt: now,
+      },
+    ]);
   };
 
   const handleSendAssistantQuestion = async (question: string) => {
@@ -798,6 +1089,7 @@ export default function BreatheBetterApp() {
         onToggleTheme={() => applyTheme(theme === 'dark' ? 'light' : 'dark')}
         onOpenLocationModal={() => setLocationModalOpen(true)}
         onOpenProfileModal={() => setProfileModalOpen(true)}
+        isCloudSignedIn={Boolean(authUser)}
       >
         {activeTab === 'dashboard' && (
           <DashboardView
@@ -819,11 +1111,36 @@ export default function BreatheBetterApp() {
             weeklyHealthScore={weeklyHealthSummary.weeklyHealthScore}
             pollutionImpactLevel={weeklyHealthSummary.pollutionImpact.level}
             wellnessUserName={wellnessProfile.userName}
+            alertSettings={alertSettings}
+            onUpdateAlertSettings={handleUpdateAlertSettings}
+            familyMembers={familyMembers}
+            onOpenCalendarSchedule={(draft) => setCalendarDraft(draft)}
+            onOpenWeeklyReport={() => setWeeklyReportOpen(true)}
             onRefreshLive={() => void fetchLiveAqi(airQuality.city)}
             onOpenLocationModal={() => setLocationModalOpen(true)}
             onAskAssistant={(q) => void handleSendAssistantQuestion(q)}
             onNavigate={setActiveTab}
           />
+        )}
+
+        {activeTab === 'map' && (
+          <div className="lg-workspace">
+            <WatchlistMapView
+              airQuality={airQuality}
+              watchlist={effectiveWatchlist}
+              onAddPlace={handleAddWatchlistPlace}
+              onUpdatePlace={handleUpdateWatchlistPlace}
+              onRemovePlace={handleRemoveWatchlistPlace}
+              onSelectActiveCity={(city) => {
+                const updated = { ...profile, city };
+                setProfile(updated);
+                saveProfile(updated);
+                setAiRoutinePlan(null);
+                void fetchLiveAqi(city);
+                setActiveTab('dashboard');
+              }}
+            />
+          </div>
         )}
 
         {activeTab === 'health' && (
@@ -849,6 +1166,7 @@ export default function BreatheBetterApp() {
             messages={messages}
             isLoading={assistantLoading}
             onSendQuestion={(q) => void handleSendAssistantQuestion(q)}
+            onAppendVoiceTurn={handleAppendVoiceTurn}
             onClearChat={() => setMessages([])}
           />
         )}
@@ -886,6 +1204,7 @@ export default function BreatheBetterApp() {
             city={airQuality.city || profile.city}
             challengeProgress={challengeProgress}
             tips={allCommunityTips}
+            isCloudSignedIn={Boolean(authUser)}
             onToggleJoinChallenge={handleToggleJoinChallenge}
             onLogChallengeDay={handleLogChallengeDay}
             onAddTip={handleAddCommunityTip}
@@ -914,9 +1233,35 @@ export default function BreatheBetterApp() {
       <ProfileModal
         open={profileModalOpen}
         profile={profile}
+        currentAqi={airQuality.aqi}
+        authUser={authUser}
+        authBusy={authBusy}
+        cloudSynced={cloudSynced}
+        familyMembers={familyMembers}
+        onSignInGoogle={handleSignInGoogle}
+        onSignOut={handleSignOut}
+        onAddFamilyMember={handleAddFamilyMember}
+        onRemoveFamilyMember={handleRemoveFamilyMember}
         onClose={() => setProfileModalOpen(false)}
         onSave={handleSaveProfile}
         onRestartOnboarding={handleRestartOnboarding}
+      />
+
+      <CalendarScheduleModal
+        key={calendarDraft?.id ?? 'cal-closed'}
+        open={Boolean(calendarDraft)}
+        draft={calendarDraft}
+        onClose={() => setCalendarDraft(null)}
+      />
+
+      <WeeklyReportModal
+        open={weeklyReportOpen}
+        onClose={() => setWeeklyReportOpen(false)}
+        profile={profile}
+        airQuality={airQuality}
+        exposureLogs={effectiveExposureLogs}
+        healthCheckIns={effectiveHealthCheckIns}
+        familyMembers={familyMembers}
       />
     </>
   );

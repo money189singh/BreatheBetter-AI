@@ -1,0 +1,248 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Hardened Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function hasValidWatchlist(list) {
+      return list is list
+        && list.size() <= 8
+        && (list.size() == 0 || (list[0] is string && list[0].size() <= 80));
+    }
+
+    // --- Validation Blueprints (Anti-Update-Gap) ---
+    function isValidUserAccount(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'city', 'alertAqiThreshold', 'cleanWindowThreshold', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'displayName', 'city', 'householdType', 'dailyRoutine',
+          'travelMethod', 'outdoorActivity', 'monthlyBudget',
+          'alertAqiThreshold', 'cleanWindowThreshold', 'watchlistCities',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid && data.ownerId == userId
+        && data.city is string && data.city.size() >= 1 && data.city.size() <= 80
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 80))
+        && (!('householdType' in data) || (data.householdType is string && data.householdType in ['family', 'individual', 'students', 'elderly']))
+        && (!('dailyRoutine' in data) || (data.dailyRoutine is string && data.dailyRoutine in ['office', 'school', 'wfh', 'outdoor']))
+        && (!('travelMethod' in data) || (data.travelMethod is string && data.travelMethod in ['walking', 'bicycle', 'public_transport', 'car', 'two_wheeler']))
+        && (!('outdoorActivity' in data) || (data.outdoorActivity is string && data.outdoorActivity in ['rarely', 'few_times_week', 'daily_walks', 'daily_exercise']))
+        && (!('monthlyBudget' in data) || (data.monthlyBudget is string && data.monthlyBudget in ['zero_low_cost', 'under_25', '25_to_75', 'over_75']))
+        && data.alertAqiThreshold is number && data.alertAqiThreshold >= 25 && data.alertAqiThreshold <= 400
+        && data.cleanWindowThreshold is number && data.cleanWindowThreshold >= 20 && data.cleanWindowThreshold <= 200
+        && (!('watchlistCities' in data) || hasValidWatchlist(data.watchlistCities))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFamilyMember(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'ageGroup', 'sensitivityLevel', 'safeAqiLimit', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'ageGroup', 'sensitivityLevel', 'safeAqiLimit',
+          'primaryLocation', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid && data.ownerId == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && data.ageGroup is string && data.ageGroup in ['infant', 'child', 'adult', 'older_adult']
+        && data.sensitivityLevel is string && data.sensitivityLevel in ['standard', 'sensitive', 'high_risk']
+        && data.safeAqiLimit is number && data.safeAqiLimit >= 25 && data.safeAqiLimit <= 300
+        && (!('primaryLocation' in data) || (data.primaryLocation is string && data.primaryLocation.size() <= 80))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 240))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExposureLog(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'dateIso', 'startHour', 'durationMinutes',
+          'travelMode', 'activityType', 'woreN95Mask', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'dateIso', 'startHour', 'durationMinutes',
+          'travelMode', 'activityType', 'routeName', 'woreN95Mask', 'aqiAtTime', 'createdAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid && data.ownerId == userId
+        && data.dateIso is string && data.dateIso.size() == 10
+        && data.startHour is number && data.startHour >= 0 && data.startHour <= 23
+        && data.durationMinutes is number && data.durationMinutes >= 5 && data.durationMinutes <= 720
+        && data.travelMode is string && data.travelMode in ['walking', 'bicycle', 'public_transport', 'car', 'two_wheeler']
+        && data.activityType is string && data.activityType in ['commute', 'outdoor_walk', 'school_run', 'outdoor_exercise', 'errands']
+        && (!('routeName' in data) || (data.routeName is string && data.routeName.size() <= 100))
+        && data.woreN95Mask is bool
+        && (!('aqiAtTime' in data) || (data.aqiAtTime is number && data.aqiAtTime >= 0 && data.aqiAtTime <= 500))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidHealthCheckIn(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'dateIso', 'energy', 'sleepQuality', 'stress', 'dietQuality', 'breathingComfort', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'dateIso', 'energy', 'sleepQuality', 'stress', 'dietQuality', 'breathingComfort', 'note', 'createdAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid && data.ownerId == userId
+        && data.dateIso is string && data.dateIso.size() == 10
+        && data.energy is number && data.energy >= 1 && data.energy <= 5
+        && data.sleepQuality is number && data.sleepQuality >= 1 && data.sleepQuality <= 5
+        && data.stress is number && data.stress >= 1 && data.stress <= 5
+        && data.dietQuality is number && data.dietQuality >= 1 && data.dietQuality <= 5
+        && data.breathingComfort is number && data.breathingComfort >= 1 && data.breathingComfort <= 5
+        && (!('note' in data) || (data.note is string && data.note.size() <= 300))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCommunityTip(data) {
+      return data.keys().hasAll([
+          'authorId', 'author', 'neighborhood', 'category', 'tip', 'impact', 'visibility', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'authorId', 'author', 'neighborhood', 'category', 'tip', 'impact', 'visibility', 'createdAt'
+        ])
+        && data.authorId is string && isValidId(data.authorId) && data.authorId == request.auth.uid
+        && data.author is string && data.author.size() >= 1 && data.author.size() <= 60
+        && data.neighborhood is string && data.neighborhood.size() >= 1 && data.neighborhood.size() <= 80
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 40
+        && data.tip is string && data.tip.size() >= 5 && data.tip.size() <= 400
+        && data.impact is string && data.impact.size() >= 3 && data.impact.size() <= 200
+        && data.visibility == 'public'
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection: /users/{userId} (Strict PII & Account Isolation) ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'city', 'householdType', 'dailyRoutine',
+          'travelMethod', 'outdoorActivity', 'monthlyBudget',
+          'alertAqiThreshold', 'cleanWindowThreshold', 'watchlistCities', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
+
+      // --- Subcollection: /users/{userId}/familyMembers/{memberId} ---
+      match /familyMembers/{memberId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(memberId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(memberId)
+          && isOwner(userId)
+          && isValidFamilyMember(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(memberId)
+          && isOwner(userId)
+          && isValidFamilyMember(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'ageGroup', 'sensitivityLevel', 'safeAqiLimit',
+            'primaryLocation', 'notes', 'updatedAt'
+          ])
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(memberId) && isOwner(userId);
+      }
+
+      // --- Subcollection: /users/{userId}/exposureLogs/{logId} ---
+      match /exposureLogs/{logId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(logId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(logId)
+          && isOwner(userId)
+          && isValidExposureLog(incoming(), userId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if false;
+        allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(logId) && isOwner(userId);
+      }
+
+      // --- Subcollection: /users/{userId}/healthCheckIns/{checkInId} ---
+      match /healthCheckIns/{checkInId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(checkInId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(checkInId)
+          && isOwner(userId)
+          && isValidHealthCheckIn(incoming(), userId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(checkInId)
+          && isOwner(userId)
+          && isValidHealthCheckIn(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'energy', 'sleepQuality', 'stress', 'dietQuality', 'breathingComfort', 'note'
+          ])
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(checkInId) && isOwner(userId);
+      }
+    }
+
+    // --- Collection: /communityTips/{tipId} (Verified Shared Neighborhood Tips) ---
+    match /communityTips/{tipId} {
+      allow get: if isSignedIn() && isValidId(tipId) && existing().visibility == 'public';
+      allow list: if isSignedIn() && resource.data.visibility == 'public';
+      allow create: if isVerifiedUser()
+        && isValidId(tipId)
+        && isValidCommunityTip(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerifiedUser()
+        && isValidId(tipId)
+        && existing().authorId == request.auth.uid;
+    }
+  }
+}

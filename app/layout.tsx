@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from 'next';
 import { Inter, Inter_Tight } from 'next/font/google';
 import ExtensionErrorGuard from '@/components/ExtensionErrorGuard';
+import GmpQuotaBanner from '@/components/GmpQuotaBanner';
+import OfflineIndicator from '@/components/OfflineIndicator';
 import './globals.css';
 
 const inter = Inter({
@@ -21,16 +23,29 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
+  themeColor: '#04121b',
 };
 
 export const metadata: Metadata = {
   title: 'BreatheBetter AI — Urban Air Quality & Weather Assistant',
   description:
-    'Liquid-glass Urban Air Quality Assistant helping families and communities navigate severe smog, high AQI, and urban air pollution with personalized daily plans and clear impact explanations.',
+    'Liquid-glass Urban Air Quality Assistant helping families and communities navigate severe smog, high AQI, and urban air pollution with personalized daily plans, interactive air maps, and clear impact explanations.',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'black-translucent',
+    title: 'BreatheBetter AI',
+  },
+  icons: {
+    icon: [
+      { url: '/icon.svg', type: 'image/svg+xml' },
+      { url: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' },
+    ],
+    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+  },
   openGraph: {
     title: 'BreatheBetter AI — Urban Air Quality & Weather Assistant',
     description:
-      'Personalized air quality guidance, adaptive daily routines, indoor air strategies, and transparent impact explanations in a liquid-glass atmospheric interface.',
+      'Personalized air quality guidance, interactive safer-route air map, adaptive daily routines, indoor air strategies, and transparent impact explanations in a liquid-glass atmospheric interface.',
     type: 'website',
   },
   twitter: {
@@ -53,6 +68,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         suppressHydrationWarning
       >
         <ExtensionErrorGuard />
+        <GmpQuotaBanner />
+        <OfflineIndicator />
         {children}
       </body>
     </html>
