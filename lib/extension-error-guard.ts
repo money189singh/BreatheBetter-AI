@@ -31,6 +31,9 @@ function hasAppFrame(stack: string): boolean {
   );
 }
 
+const READONLY_FETCH_ERROR_SUBSTRING =
+  'cannot set property fetch of #<window> which has only a getter';
+
 /**
  * Identifies uncaught runtime errors originating exclusively from injected
  * browser extensions (e.g. VPN/adblock scripts patching window.fetch),
@@ -38,6 +41,7 @@ function hasAppFrame(stack: string): boolean {
  */
 export function isBrowserExtensionError(signal: ErrorSignal): boolean {
   const filename = (signal.filename ?? '').trim();
+  const message = (signal.message ?? '').trim();
   const stack = (signal.stack ?? '').trim();
 
   if (filename && hasExtensionPrefix(filename)) {
@@ -49,5 +53,40 @@ export function isBrowserExtensionError(signal: ErrorSignal): boolean {
     return true;
   }
 
+  if (
+    message.toLowerCase().includes(READONLY_FETCH_ERROR_SUBSTRING) &&
+    !hasAppFrame(stack)
+  ) {
+    return true;
+  }
+
   return false;
+}
+
+/**
+ * If a target global defines `fetch` as a configurable getter-only accessor,
+ * attaches a safe no-op setter while keeping the original getter intact so
+ * injected third-party extensions attempting `window.fetch = ...` do not throw.
+ */
+export function patchReadOnlyWindowFetch(target: object): boolean {
+  try {
+    const proto = Object.getPrototypeOf(target) as object | null;
+    const ownDesc = Object.getOwnPropertyDescriptor(target, 'fetch');
+    const protoDesc = !ownDesc && proto ? Object.getOwnPropertyDescriptor(proto, 'fetch') : undefined;
+    const desc = ownDesc ?? protoDesc;
+    if (desc && typeof desc.get === 'function' && !desc.set && (!ownDesc || ownDesc.configurable)) {
+      Object.defineProperty(target, 'fetch', {
+        configurable: true,
+        enumerable: Boolean(desc.enumerable),
+        get: desc.get,
+        set: () => {
+          // Ignore third-party attempts to overwrite getter-only fetch
+        },
+      });
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
 }

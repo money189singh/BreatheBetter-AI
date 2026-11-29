@@ -5,6 +5,7 @@ import {
   getGeminiClient,
   withTransientRetry,
 } from '@/lib/gemini';
+import { safeParseJsonBody, sanitizeAudioMimeType } from '@/lib/api-validation';
 
 const TRANSCRIBE_MODEL = 'gemini-3.5-transcribe';
 const TTS_MODEL = 'gemini-3.8-flash-lite-tts';
@@ -21,12 +22,13 @@ interface VoiceCoachBody {
 
 export async function POST(request: NextRequest) {
   try {
-    const body = (await request.json()) as VoiceCoachBody;
+    const parsedBody = await safeParseJsonBody<VoiceCoachBody>(request);
+    if (!parsedBody.ok) {
+      return NextResponse.json({ error: parsedBody.error }, { status: 400 });
+    }
+    const body = parsedBody.data;
     const rawAudio = typeof body.audioBase64 === 'string' ? body.audioBase64.trim() : '';
-    const mimeType =
-      typeof body.mimeType === 'string' && body.mimeType.startsWith('audio/')
-        ? body.mimeType.split(';')[0].trim()
-        : 'audio/webm';
+    const mimeType = sanitizeAudioMimeType(body.mimeType);
 
     const cleanedAudio = rawAudio.replace(/^data:audio\/[a-z0-9+.-]+(?:;[^,]+)?;base64,/i, '');
     if (!cleanedAudio || cleanedAudio.length < 100 || cleanedAudio.length > MAX_AUDIO_BASE64_CHARS) {

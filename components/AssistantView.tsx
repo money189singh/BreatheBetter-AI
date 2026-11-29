@@ -170,7 +170,30 @@ export default function AssistantView({
               </div>
 
               <div className="prose prose-sm prose-invert max-w-none text-white/95 leading-relaxed">
-                <Markdown>{msg.content}</Markdown>
+                <Markdown
+                  urlTransform={(url) => {
+                    const trimmed = url.trim();
+                    if (/^(https?:|mailto:)/i.test(trimmed)) return trimmed;
+                    return '';
+                  }}
+                  components={{
+                    a: ({ href, children }) =>
+                      href ? (
+                        <a
+                          href={href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-sky-200 underline hover:text-white"
+                        >
+                          {children}
+                        </a>
+                      ) : (
+                        <span>{children}</span>
+                      ),
+                  }}
+                >
+                  {msg.content}
+                </Markdown>
               </div>
 
               {msg.isError && !isLoading && (

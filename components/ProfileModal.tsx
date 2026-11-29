@@ -14,6 +14,7 @@ import type {
   TravelMethod,
   UserProfile,
 } from '@/lib/types';
+import { useEscapeKey } from '@/hooks/use-escape-key';
 import FamilyCloudPanel from './FamilyCloudPanel';
 
 interface ProfileModalProps {
@@ -102,6 +103,7 @@ export default function ProfileModal({
   onRestartOnboarding,
 }: ProfileModalProps) {
   const [draft, setDraft] = useState<UserProfile>(profile);
+  useEscapeKey(open, onClose);
 
   if (!open) return null;
 
@@ -124,6 +126,9 @@ export default function ProfileModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="profile-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div className="lg-panel w-full max-w-xl max-h-[88vh] overflow-y-auto">
         <div className="px-6 py-4 border-b border-white/15 flex items-center justify-between gap-4 sticky top-0 bg-[#0b202d]/90 backdrop-blur-md z-10">

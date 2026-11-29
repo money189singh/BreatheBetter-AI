@@ -1,12 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Type } from '@google/genai';
 import {
-  extractJsonString,
   formatGeminiError,
   GEMINI_MODEL,
   getGeminiClient,
   withTransientRetry,
 } from '@/lib/gemini';
+import {
+  normalizeHealthCoachPayload,
+  safeParseJsonBody,
+  sanitizeChatHistory,
+} from '@/lib/api-validation';
 import type { AirQualityData, HealthCheckInEntry, UserProfile } from '@/lib/types';
 import { DIET_LABELS, FEELING_LABELS, SYMPTOM_LABELS } from '@/lib/health-wellness';
 
@@ -23,7 +27,11 @@ interface HealthCoachRequestBody {
 
 export async function POST(request: NextRequest) {
   try {
-    const body = (await request.json()) as HealthCoachRequestBody;
+    const parsedBody = await safeParseJsonBody<HealthCoachRequestBody>(request);
+    if (!parsedBody.ok) {
+      return NextResponse.json({ error: parsedBody.error }, { status: 400 });
+    }
+    const body = parsedBody.data;
     const message = typeof body.message === 'string' ? body.message.trim() : '';
 
     if (!message || message.length < 2) {
@@ -59,16 +67,7 @@ export async function POST(request: NextRequest) {
     const aq = body.airQuality;
     const profile = body.profile;
 
-    const safeHistory = Array.isArray(body.history)
-      ? body.history
-          .slice(-8)
-          .filter(
-            (m) =>
-              (m.role === 'user' || m.role === 'assistant') &&
-              typeof m.content === 'string' &&
-              m.content.trim().length > 0
-          )
-      : [];
+    const safeHistory = sanitizeChatHistory(body.history, 8, 350);
 
     const checkInSummary = checkIn
       ? [
@@ -180,30 +179,7 @@ Conversation style & clinical safety rules:
       );
     }
 
-    let parsed: {
-      reply: string;
-      dietChanges?: Array<{ title: string; reason: string }>;
-      stressTips?: Array<{ title: string; reason: string }>;
-      followUpPrompt?: string;
-    };
-
-    try {
-      parsed = JSON.parse(extractJsonString(rawText)) as typeof parsed;
-    } catch {
-      parsed = {
-        reply: rawText,
-        dietChanges: [],
-        stressTips: [],
-        followUpPrompt: 'How does that feel for your routine today?',
-      };
-    }
-
-    return NextResponse.json({
-      reply: parsed.reply,
-      dietChanges: Array.isArray(parsed.dietChanges) ? parsed.dietChanges.slice(0, 3) : [],
-      stressTips: Array.isArray(parsed.stressTips) ? parsed.stressTips.slice(0, 3) : [],
-      followUpPrompt: parsed.followUpPrompt || '',
-    });
+    return NextResponse.json(normalizeHealthCoachPayload(rawText));
   } catch (err) {
     console.error('[BreatheBetter /api/health-coach error]', err instanceof Error ? err.message : err);
     const formatted = formatGeminiError(err);

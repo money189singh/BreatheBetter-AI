@@ -1,12 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Type } from '@google/genai';
 import {
-  extractJsonString,
   formatGeminiError,
   GEMINI_MODEL,
   getGeminiClient,
   withTransientRetry,
 } from '@/lib/gemini';
+import {
+  normalizeAssistantPayload,
+  safeParseJsonBody,
+  sanitizeChatHistory,
+} from '@/lib/api-validation';
 import type { AirQualityData, UserProfile } from '@/lib/types';
 
 interface AssistantRequestBody {
@@ -18,7 +22,11 @@ interface AssistantRequestBody {
 
 export async function POST(request: NextRequest) {
   try {
-    const body = (await request.json()) as AssistantRequestBody;
+    const parsedBody = await safeParseJsonBody<AssistantRequestBody>(request);
+    if (!parsedBody.ok) {
+      return NextResponse.json({ error: parsedBody.error }, { status: 400 });
+    }
+    const body = parsedBody.data;
     const question = typeof body.question === 'string' ? body.question.trim() : '';
 
     if (!question || question.length < 2) {
@@ -48,16 +56,7 @@ export async function POST(request: NextRequest) {
 
     const profile = body.profile;
     const aq = body.airQuality;
-    const safeHistory = Array.isArray(body.history)
-      ? body.history
-          .slice(-6)
-          .filter(
-            (m) =>
-              (m.role === 'user' || m.role === 'assistant') &&
-              typeof m.content === 'string' &&
-              m.content.trim().length > 0
-          )
-      : [];
+    const safeHistory = sanitizeChatHistory(body.history, 6, 400);
 
     const contextLines = [
       `City: ${aq?.city || profile?.city || 'Unspecified'}`,
@@ -153,27 +152,7 @@ Rules you MUST follow:
       );
     }
 
-    let parsed: {
-      answer: string;
-      actions?: Array<{ action: string; impact: string }>;
-      evidenceNote?: string;
-    };
-
-    try {
-      parsed = JSON.parse(extractJsonString(rawText)) as typeof parsed;
-    } catch {
-      parsed = {
-        answer: rawText,
-        actions: [],
-        evidenceNote: 'Guidance generated from your current city and household profile.',
-      };
-    }
-
-    return NextResponse.json({
-      answer: parsed.answer,
-      actions: Array.isArray(parsed.actions) ? parsed.actions.slice(0, 4) : [],
-      evidenceNote: parsed.evidenceNote || '',
-    });
+    return NextResponse.json(normalizeAssistantPayload(rawText));
   } catch (err) {
     console.error('[BreatheBetter /api/assistant error]', err instanceof Error ? err.message : err);
     const formatted = formatGeminiError(err);

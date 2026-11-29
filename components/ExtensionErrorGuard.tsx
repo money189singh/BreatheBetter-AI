@@ -1,7 +1,10 @@
 'use client';
 
 import { useEffect } from 'react';
-import { isBrowserExtensionError } from '@/lib/extension-error-guard';
+import {
+  isBrowserExtensionError,
+  patchReadOnlyWindowFetch,
+} from '@/lib/extension-error-guard';
 
 /**
  * Prevents uncaught errors thrown solely by injected third-party browser extensions
@@ -10,6 +13,8 @@ import { isBrowserExtensionError } from '@/lib/extension-error-guard';
  */
 export default function ExtensionErrorGuard() {
   useEffect(() => {
+    patchReadOnlyWindowFetch(window);
+
     const handleWindowError = (event: ErrorEvent) => {
       const stack =
         event.error && typeof event.error === 'object' && 'stack' in event.error

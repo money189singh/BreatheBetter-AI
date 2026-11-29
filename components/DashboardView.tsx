@@ -7,7 +7,6 @@ import {
   ArrowDown,
   Award,
   CalendarClock,
-  Check,
   Cloud,
   CloudDrizzle,
   CloudFog,
@@ -15,7 +14,6 @@ import {
   CloudRain,
   CloudSnow,
   CloudSun,
-  Compass,
   Droplets,
   Gauge,
   Home,
@@ -46,15 +44,21 @@ import {
   classifyAqi,
   estimateExposureReduction,
   findBestOutdoorWindows,
+  getAqiAccentHex,
   getVentilationDecision,
 } from '@/lib/aqi-engine';
 import { analyzeAqiHistory } from '@/lib/aqi-history';
+import {
+  buildForecastStripData,
+  buildWavePath,
+  type ForecastIconKey,
+  type ForecastMode,
+} from '@/lib/dashboard-forecast';
 import {
   calculateExposureIndicator,
   getDataStatusBadge,
 } from '@/lib/dashboard-insights';
 import {
-  ATMOSPHERE_PRESETS,
   deriveAtmosphereScene,
   describeCloudFormation,
   describeWindStrength,
@@ -62,6 +66,9 @@ import {
   windDegreesToCompass,
 } from '@/lib/weather-atmosphere';
 import DashboardInsightsDeck from './DashboardInsightsDeck';
+import AqiHistoryDrawer from './dashboard/AqiHistoryDrawer';
+import WeatherAtmosphereDrawer from './dashboard/WeatherAtmosphereDrawer';
+import ActionPlanDrawer from './dashboard/ActionPlanDrawer';
 
 interface DashboardViewProps {
   profile: UserProfile;
@@ -93,72 +100,20 @@ interface DashboardViewProps {
   onNavigate: (tab: ActiveTab) => void;
 }
 
-type ForecastMode = 'hourly_weather' | 'daily_weather' | 'hourly_aqi' | 'daily_aqi';
-
-function buildWavePath(values: number[]): { strokePath: string; fillPath: string } {
-  if (values.length < 2) {
-    const strokePath =
-      'M0,79 C65,112 105,152 167,138 C229,124 268,62 334,58 C400,54 445,146 501,152 C557,158 612,72 668,66 C724,60 778,82 835,86';
-    return {
-      strokePath,
-      fillPath: `${strokePath} L835,230 L0,230 Z`,
-    };
-  }
-
-  const minVal = Math.min(...values);
-  const maxVal = Math.max(...values);
-  const span = Math.max(6, maxVal - minVal);
-  const n = values.length;
-  const points = values.map((v, idx) => {
-    const x = Math.round((idx / (n - 1)) * 835);
-    const norm = (v - minVal) / span;
-    const y = Math.round(148 - norm * 90);
-    return { x, y };
-  });
-
-  let d = `M${points[0].x},${points[0].y}`;
-  for (let i = 0; i < points.length - 1; i++) {
-    const p0 = points[i];
-    const p1 = points[i + 1];
-    const cx = Math.round((p0.x + p1.x) / 2);
-    d += ` C${cx},${p0.y} ${cx},${p1.y} ${p1.x},${p1.y}`;
-  }
-
-  return {
-    strokePath: d,
-    fillPath: `${d} L835,230 L0,230 Z`,
-  };
-}
-
-function pickWeatherIcon(code: number | null | undefined, isDay = true) {
-  if (code === null || code === undefined) return isDay ? CloudSun : Moon;
-  if (code >= 95) return CloudLightning;
-  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return CloudSnow;
-  if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return CloudRain;
-  if (code >= 51 && code <= 57) return CloudDrizzle;
-  if (code === 45 || code === 48) return CloudFog;
-  if (code === 3) return Cloud;
-  if (code === 1 || code === 2) return isDay ? CloudSun : Cloud;
-  return isDay ? Sun : Moon;
-}
-
-function pickAqiIcon(aqi: number) {
-  if (aqi <= 50) return Sun;
-  if (aqi <= 100) return CloudSun;
-  if (aqi <= 150) return Cloud;
-  if (aqi <= 220) return CloudRain;
-  return CloudFog;
-}
-
-function getAqiBadgeHex(aqi: number | null): string {
-  if (aqi === null) return '#94a3b8';
-  if (aqi <= 50) return '#34d399';
-  if (aqi <= 100) return '#fbbf24';
-  if (aqi <= 150) return '#fb923c';
-  if (aqi <= 200) return '#f87171';
-  if (aqi <= 300) return '#c084fc';
-  return '#f43f5e';
-}
+const FORECAST_ICON_COMPONENTS: Record<
+  ForecastIconKey,
+  React.ComponentType<{ className?: string }>
+> = {
+  sun: Sun,
+  moon: Moon,
+  cloud_sun: CloudSun,
+  cloud: Cloud,
+  cloud_fog: CloudFog,
+  cloud_drizzle: CloudDrizzle,
+  cloud_rain: CloudRain,
+  cloud_snow: CloudSnow,
+  cloud_lightning: CloudLightning,
+};
 
 export default function DashboardView({
   profile,
@@ -205,7 +160,7 @@ export default function DashboardView({
   const windStrength = describeWindStrength(effectiveWeather.windKmh, effectiveWeather.windGustsKmh);
 
   const classification = classifyAqi(airQuality.aqi);
-  const aqiHex = getAqiBadgeHex(airQuality.aqi);
+  const aqiHex = getAqiAccentHex(airQuality.aqi);
   const outdoorWindows = findBestOutdoorWindows(airQuality.hourly, profile);
   const ventilation = getVentilationDecision(airQuality.aqi, profile.facilities);
   const exposure = estimateExposureReduction(actions, completedActionIds);
@@ -237,136 +192,10 @@ export default function DashboardView({
   }, [airQuality]);
 
   // Unified 6-slot forecast & history strip: Hourly Weather | 6-Day Weather | AQI Hourly | AQI 7-Day
-  const forecastStrip = useMemo(() => {
-    if (forecastMode === 'hourly_weather') {
-      const src = airQuality.hourlyWeather ?? [];
-      if (src.length >= 2) {
-        const slots = src.slice(0, 6).map((pt) => ({
-          primary: pt.temperatureC !== null ? `${pt.temperatureC}°` : '—',
-          secondary:
-            pt.precipitationProbabilityPct !== null && pt.precipitationProbabilityPct >= 15
-              ? `Rain ${pt.precipitationProbabilityPct}%`
-              : null,
-          label: pt.hourLabel,
-          numeric: pt.temperatureC ?? 18,
-          icon: pickWeatherIcon(pt.weatherCode, pt.isDay),
-          highlight: pt.hourLabel === 'Now',
-        }));
-        return { slots, values: slots.map((s) => s.numeric) };
-      }
-      const fallbackTemp = effectiveWeather.temperatureC;
-      const slots = ['Now', '+3h', '+6h', '+9h', '+12h', '+15h'].map((label, i) => ({
-        primary: fallbackTemp !== null ? `${fallbackTemp}°` : '—',
-        secondary: null,
-        label,
-        numeric: fallbackTemp ?? 18,
-        icon: pickWeatherIcon(effectiveWeather.weatherCode, effectiveWeather.isDay ?? true),
-        highlight: i === 0,
-      }));
-      return { slots, values: [] as number[] };
-    }
-
-    if (forecastMode === 'daily_weather') {
-      const src = airQuality.dailyWeather ?? [];
-      if (src.length >= 2) {
-        const slots = src.slice(0, 6).map((pt, i) => ({
-          primary: pt.tempMaxC !== null ? `${pt.tempMaxC}°` : '—',
-          secondary: pt.tempMinC !== null ? `Low ${pt.tempMinC}°` : null,
-          label: pt.dayLabel,
-          numeric: pt.tempMaxC ?? 18,
-          icon: pickWeatherIcon(pt.weatherCode, true),
-          highlight: i === 0,
-        }));
-        return { slots, values: slots.map((s) => s.numeric) };
-      }
-      const slots = ['Today', 'Day 2', 'Day 3', 'Day 4', 'Day 5', 'Day 6'].map((label, i) => ({
-        primary: '—',
-        secondary: null,
-        label,
-        numeric: 18,
-        icon: CloudSun,
-        highlight: i === 0,
-      }));
-      return { slots, values: [] as number[] };
-    }
-
-    if (forecastMode === 'daily_aqi') {
-      const src = airQuality.dailyAqiHistory ?? [];
-      if (src.length >= 2) {
-        const recentSix = src.slice(-6);
-        const maxPeak = Math.max(...recentSix.map((d) => d.peakAqi));
-        const slots = recentSix.map((day) => ({
-          primary: `${day.peakAqi}`,
-          secondary: day.peakAqi === maxPeak ? `7d Peak · Avg ${day.avgAqi}` : `Avg ${day.avgAqi}`,
-          label: day.dayLabel,
-          numeric: day.peakAqi,
-          icon: pickAqiIcon(day.peakAqi),
-          highlight: day.isToday || day.peakAqi === maxPeak,
-        }));
-        return { slots, values: slots.map((s) => s.numeric) };
-      }
-      const base = airQuality.aqi;
-      const slots = ['5d ago', '4d ago', '3d ago', '2d ago', 'Yest', 'Today'].map((label, i) => ({
-        primary: base !== null && i === 5 ? `${base}` : '—',
-        secondary: null,
-        label,
-        numeric: base ?? 100,
-        icon: pickAqiIcon(base ?? 100),
-        highlight: i === 5,
-      }));
-      return { slots, values: [] as number[] };
-    }
-
-    // Hourly AQI History mode
-    const hourlySrc =
-      airQuality.hourlyAqiHistory && airQuality.hourlyAqiHistory.length >= 6
-        ? airQuality.hourlyAqiHistory
-        : airQuality.hourly;
-
-    let aqiPoints: Array<{ label: string; aqi: number | null }> = [];
-    if (hourlySrc.length >= 6) {
-      const step = (hourlySrc.length - 1) / 5;
-      aqiPoints = Array.from({ length: 6 }, (_, idx) => {
-        const pt = hourlySrc[Math.round(idx * step)];
-        return { label: pt.hourLabel, aqi: pt.aqi };
-      });
-    } else {
-      const base = airQuality.aqi;
-      aqiPoints = ['06:00', '09:00', '12:00', '15:00', '18:00', '21:00'].map((label) => ({
-        label,
-        aqi: base,
-      }));
-    }
-
-    const valid = aqiPoints
-      .map((p, i) => ({ aqi: p.aqi, i }))
-      .filter((x): x is { aqi: number; i: number } => x.aqi !== null);
-    const maxAqi = valid.length > 0 ? Math.max(...valid.map((v) => v.aqi)) : null;
-    const bestIdx =
-      valid.length > 0
-        ? valid.reduce((best, curr) => (curr.aqi < best.aqi ? curr : best), valid[0]).i
-        : 0;
-
-    const slots = aqiPoints.map((pt, i) => ({
-      primary: pt.aqi !== null ? `${pt.aqi}` : '—',
-      secondary: pt.aqi !== null && pt.aqi === maxAqi ? 'Peak hr' : null,
-      label: pt.label,
-      numeric: pt.aqi ?? 100,
-      icon: pickAqiIcon(pt.aqi ?? 100),
-      highlight: i === bestIdx,
-    }));
-    const values = hourlySrc.length >= 4 ? hourlySrc.map((h) => h.aqi) : ([] as number[]);
-    return { slots, values };
-  }, [
-    forecastMode,
-    airQuality.hourlyWeather,
-    airQuality.dailyWeather,
-    airQuality.dailyAqiHistory,
-    airQuality.hourlyAqiHistory,
-    airQuality.hourly,
-    airQuality.aqi,
-    effectiveWeather,
-  ]);
+  const forecastStrip = useMemo(
+    () => buildForecastStripData(forecastMode, airQuality, effectiveWeather),
+    [forecastMode, airQuality, effectiveWeather]
+  );
 
   const { strokePath, fillPath } = useMemo(
     () => buildWavePath(forecastStrip.values),
@@ -823,7 +652,7 @@ export default function DashboardView({
         {/* 6 Checkpoints */}
         <div className="flex items-end justify-between">
           {forecastStrip.slots.map((slot, idx) => {
-            const Icon = slot.icon;
+            const Icon = FORECAST_ICON_COMPONENTS[slot.iconKey];
             const delay = `${(1.26 + idx * 0.07).toFixed(2)}s`;
             return (
               <div
@@ -1339,486 +1168,35 @@ export default function DashboardView({
       </div>
       </div>
 
-      {/* AQI HISTORY (7-DAY & HOURLY) + RECORD BREAKS DRAWER */}
-      {showAqiHistoryDrawer && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#04121b]/65 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="aqi-history-drawer-title"
-        >
-          <div className="lg-panel w-full max-w-3xl max-h-[88vh] overflow-y-auto p-6 space-y-6">
-            <div className="flex items-start justify-between gap-4 border-b border-white/15 pb-4">
-              <div>
-                <h2 id="aqi-history-drawer-title" className="text-lg font-semibold text-white">
-                  AQI History & Record Breaks — {airQuality.city}
-                </h2>
-                <p className="text-xs text-white/75 mt-1">
-                  Real 7-day daily history, today’s hourly progression, and automated pollution
-                  record-break detection.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowAqiHistoryDrawer(false)}
-                className="px-3.5 py-1.5 rounded-full text-xs font-medium bg-white/15 hover:bg-white/25 text-white cursor-pointer"
-              >
-                Close
-              </button>
-            </div>
+      <AqiHistoryDrawer
+        open={showAqiHistoryDrawer}
+        airQuality={airQuality}
+        historyAnalysis={historyAnalysis}
+        onClose={() => setShowAqiHistoryDrawer(false)}
+      />
 
-            {/* Record Breaks & Threshold Alerts */}
-            <div className="space-y-2.5">
-              <p className="text-xs font-semibold uppercase tracking-wider text-white/80">
-                Record Breaks & Air Quality Alerts
-              </p>
-              <div className="grid grid-cols-1 gap-2.5">
-                {historyAnalysis.records.map((rec) => {
-                  const accent =
-                    rec.severity === 'critical'
-                      ? 'bg-rose-500/22 border-rose-300/40'
-                      : rec.severity === 'warning'
-                        ? 'bg-amber-500/20 border-amber-300/38'
-                        : rec.severity === 'positive'
-                          ? 'bg-emerald-500/20 border-emerald-300/38'
-                          : 'bg-white/8 border-white/15';
-                  return (
-                    <div
-                      key={rec.id}
-                      className={`p-4 rounded-2xl border flex flex-wrap items-start justify-between gap-3 ${accent}`}
-                    >
-                      <div className="space-y-1 max-w-xl">
-                        <p className="text-sm font-semibold text-white flex items-center gap-2">
-                          {rec.severity === 'positive' ? (
-                            <Award className="w-4 h-4 text-emerald-300 shrink-0" aria-hidden="true" />
-                          ) : rec.kind === 'within_range' ? (
-                            <Activity className="w-4 h-4 text-sky-300 shrink-0" aria-hidden="true" />
-                          ) : (
-                            <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0" aria-hidden="true" />
-                          )}
-                          <span>{rec.title}</span>
-                        </p>
-                        <p className="text-xs text-white/85 leading-relaxed">{rec.detail}</p>
-                      </div>
-                      <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-white/15 text-white tabular-nums shrink-0">
-                        {rec.metricLabel}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+      <WeatherAtmosphereDrawer
+        open={showWeatherDrawer}
+        airQuality={airQuality}
+        effectiveWeather={effectiveWeather}
+        scene={scene}
+        cloudInfo={cloudInfo}
+        windReadout={windReadout}
+        windStrength={windStrength}
+        atmospherePreset={atmospherePreset}
+        onSelectAtmospherePreset={onSelectAtmospherePreset}
+        onClose={() => setShowWeatherDrawer(false)}
+      />
 
-            {/* 7-Day Daily AQI History */}
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <p className="text-xs font-semibold uppercase tracking-wider text-white/80">
-                  7-Day Daily AQI History (Peak / Avg / Low)
-                </p>
-                {historyAnalysis.sevenDayPeak && (
-                  <span className="text-xs text-white/75 tabular-nums">
-                    7d High: {historyAnalysis.sevenDayPeak.aqi} ({historyAnalysis.sevenDayPeak.dayLabel})
-                  </span>
-                )}
-              </div>
-
-              {airQuality.dailyAqiHistory && airQuality.dailyAqiHistory.length > 0 ? (
-                <div className="space-y-2 rounded-2xl bg-white/8 border border-white/15 p-4">
-                  {airQuality.dailyAqiHistory.map((day) => {
-                    const maxScale = Math.max(
-                      200,
-                      historyAnalysis.sevenDayPeak?.aqi ?? 200
-                    );
-                    const widthPct = Math.min(100, Math.max(8, Math.round((day.peakAqi / maxScale) * 100)));
-                    const barHex = getAqiBadgeHex(day.peakAqi);
-                    const isPeakDay =
-                      historyAnalysis.sevenDayPeak &&
-                      day.peakAqi === historyAnalysis.sevenDayPeak.aqi;
-
-                    return (
-                      <div key={day.date} className="grid grid-cols-12 items-center gap-2 text-xs">
-                        <div className="col-span-2 font-semibold text-white flex items-center gap-1.5">
-                          <span>{day.dayLabel}</span>
-                          {isPeakDay && (
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-rose-400/25 text-rose-100">
-                              Peak
-                            </span>
-                          )}
-                        </div>
-                        <div className="col-span-5">
-                          <div className="h-2.5 rounded-full bg-white/12 overflow-hidden">
-                            <div
-                              className="h-full rounded-full transition-all"
-                              style={{ width: `${widthPct}%`, backgroundColor: barHex }}
-                            />
-                          </div>
-                        </div>
-                        <div className="col-span-5 text-right tabular-nums text-white/85">
-                          <strong className="text-white">{day.peakAqi}</strong> peak · {day.avgAqi}{' '}
-                          avg · {day.minAqi} low
-                          {day.peakPm25 !== null ? ` · PM2.5 ${Math.round(day.peakPm25)}` : ''}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <p className="text-xs text-white/70 p-4 rounded-2xl bg-white/8 border border-white/15">
-                  Daily AQI history is available in Live mode or Demo Scenarios.
-                </p>
-              )}
-            </div>
-
-            {/* Hourly AQI History */}
-            <div className="space-y-2.5">
-              <p className="text-xs font-semibold uppercase tracking-wider text-white/80">
-                Today’s Hourly AQI History
-              </p>
-              {(airQuality.hourlyAqiHistory && airQuality.hourlyAqiHistory.length > 0
-                ? airQuality.hourlyAqiHistory
-                : airQuality.hourly
-              ).length > 0 ? (
-                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-                  {(airQuality.hourlyAqiHistory && airQuality.hourlyAqiHistory.length > 0
-                    ? airQuality.hourlyAqiHistory
-                    : airQuality.hourly
-                  ).map((pt) => (
-                    <div
-                      key={pt.time}
-                      className="p-2.5 rounded-xl bg-white/8 border border-white/14 text-center space-y-1"
-                    >
-                      <p className="text-[11px] text-white/70 tabular-nums">{pt.hourLabel}</p>
-                      <p
-                        className="text-base font-semibold tabular-nums"
-                        style={{ color: getAqiBadgeHex(pt.aqi) }}
-                      >
-                        {pt.aqi}
-                      </p>
-                      <p className="text-[10px] text-white/70 tabular-nums">
-                        {pt.pm25 !== null ? `PM2.5 ${Math.round(pt.pm25)}` : 'AQI'}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-xs text-white/70 p-4 rounded-2xl bg-white/8 border border-white/15">
-                  Hourly AQI points are currently unavailable for manual-only entries.
-                </p>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* FULL WEATHER, CLOUD FORMATION & LIVE ATMOSPHERE DRAWER */}
-      {showWeatherDrawer && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#04121b]/65 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="weather-drawer-title"
-        >
-          <div className="lg-panel w-full max-w-3xl max-h-[88vh] overflow-y-auto p-6 space-y-6">
-            <div className="flex items-start justify-between gap-4 border-b border-white/15 pb-4">
-              <div>
-                <h2 id="weather-drawer-title" className="text-lg font-semibold text-white">
-                  Weather, Cloud Formation & Live Atmosphere — {airQuality.city}
-                </h2>
-                <p className="text-xs text-white/75 mt-1">
-                  Active sky animation: <strong className="text-white">{scene.summaryLabel}</strong>
-                  {atmospherePreset !== 'live'
-                    ? ' (Preview Mode — switch back to Live Weather anytime)'
-                    : ' (Synced to real city weather & local clock)'}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowWeatherDrawer(false)}
-                className="px-3.5 py-1.5 rounded-full text-xs font-medium bg-white/15 hover:bg-white/25 text-white cursor-pointer"
-              >
-                Close
-              </button>
-            </div>
-
-            {/* 4 Core Weather Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <div className="p-4 rounded-2xl bg-white/10 border border-white/15 space-y-1">
-                <div className="flex items-center gap-1.5 text-xs text-white/70">
-                  <Thermometer className="w-3.5 h-3.5" aria-hidden="true" />
-                  Temperature
-                </div>
-                <p className="text-2xl font-semibold tabular-nums">
-                  {effectiveWeather.temperatureC !== null ? `${effectiveWeather.temperatureC}°C` : 'N/A'}
-                </p>
-                <p className="text-xs text-white/75">
-                  Feels like{' '}
-                  {effectiveWeather.feelsLikeC !== null && effectiveWeather.feelsLikeC !== undefined
-                    ? `${effectiveWeather.feelsLikeC}°C`
-                    : '—'}{' '}
-                  · Humidity {effectiveWeather.humidityPct !== null ? `${effectiveWeather.humidityPct}%` : '—'}
-                </p>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-white/10 border border-white/15 space-y-1">
-                <div className="flex items-center gap-1.5 text-xs text-white/70">
-                  <Wind className="w-3.5 h-3.5" aria-hidden="true" />
-                  Wind & Gusts
-                </div>
-                <p className="text-2xl font-semibold tabular-nums">{windReadout}</p>
-                <p className="text-xs text-white/75">
-                  {windStrength}
-                  {effectiveWeather.windGustsKmh ? ` · Gusts ${effectiveWeather.windGustsKmh} km/h` : ''}
-                </p>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-white/10 border border-white/15 space-y-1">
-                <div className="flex items-center gap-1.5 text-xs text-white/70">
-                  <CloudRain className="w-3.5 h-3.5" aria-hidden="true" />
-                  Rain & Precipitation
-                </div>
-                <p className="text-2xl font-semibold tabular-nums">
-                  {effectiveWeather.rainMm !== null && effectiveWeather.rainMm !== undefined
-                    ? `${effectiveWeather.rainMm} mm`
-                    : '0 mm'}
-                </p>
-                <p className="text-xs text-white/75">
-                  Rain chance:{' '}
-                  {effectiveWeather.precipitationProbabilityPct !== null &&
-                  effectiveWeather.precipitationProbabilityPct !== undefined
-                    ? `${effectiveWeather.precipitationProbabilityPct}%`
-                    : 'Low'}
-                </p>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-white/10 border border-white/15 space-y-1">
-                <div className="flex items-center gap-1.5 text-xs text-white/70">
-                  <Cloud className="w-3.5 h-3.5" aria-hidden="true" />
-                  Cloud Formation
-                </div>
-                <p className="text-lg font-semibold leading-tight">{cloudInfo.name}</p>
-                <p className="text-xs text-white/75">
-                  {cloudInfo.coverPct !== null ? `${cloudInfo.coverPct}% total cover` : 'Live layers'} ·{' '}
-                  {cloudInfo.dominantLayer} layer
-                </p>
-              </div>
-            </div>
-
-            {/* Cloud Formation Altitude Layers */}
-            <div className="p-4 rounded-2xl bg-white/8 border border-white/15 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-semibold uppercase tracking-wider text-white/80">
-                  Cloud Formation & Vertical Layers
-                </p>
-                <span className="text-xs text-white/75">{cloudInfo.summary}</span>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                {[
-                  { label: 'Low Clouds (< 2 km)', pct: effectiveWeather.cloudCoverLowPct },
-                  { label: 'Mid Clouds (2–6 km)', pct: effectiveWeather.cloudCoverMidPct },
-                  { label: 'High Cirrus (> 6 km)', pct: effectiveWeather.cloudCoverHighPct },
-                ].map((layer) => {
-                  const val = typeof layer.pct === 'number' ? layer.pct : 0;
-                  return (
-                    <div key={layer.label} className="space-y-1.5">
-                      <div className="flex justify-between text-xs text-white/85">
-                        <span>{layer.label}</span>
-                        <span className="tabular-nums font-medium">
-                          {typeof layer.pct === 'number' ? `${layer.pct}%` : '—'}
-                        </span>
-                      </div>
-                      <div className="h-1.5 rounded-full bg-white/15 overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-white/85 transition-all"
-                          style={{ width: `${Math.min(100, Math.max(0, val))}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* 6-Day Predicted Weather Breakdown */}
-            {airQuality.dailyWeather && airQuality.dailyWeather.length > 0 && (
-              <div className="space-y-2.5">
-                <p className="text-xs font-semibold uppercase tracking-wider text-white/80">
-                  6-Day Predicted Weather
-                </p>
-                <div className="divide-y divide-white/12 rounded-2xl bg-white/8 border border-white/15 px-4">
-                  {airQuality.dailyWeather.map((day) => {
-                    const DayIcon = pickWeatherIcon(day.weatherCode, true);
-                    return (
-                      <div
-                        key={day.date}
-                        className="py-2.5 grid grid-cols-12 items-center gap-2 text-xs sm:text-sm"
-                      >
-                        <span className="col-span-3 font-semibold text-white">{day.dayLabel}</span>
-                        <div className="col-span-4 flex items-center gap-2 text-white/85 min-w-0">
-                          <DayIcon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                          <span className="truncate">{day.conditionLabel || 'Variable'}</span>
-                        </div>
-                        <span className="col-span-2 text-right tabular-nums text-sky-200">
-                          {day.precipitationProbabilityPct !== null
-                            ? `${day.precipitationProbabilityPct}% rain`
-                            : '—'}
-                        </span>
-                        <span className="col-span-3 text-right tabular-nums font-medium text-white">
-                          {day.tempMaxC !== null ? `${day.tempMaxC}°` : '—'}{' '}
-                          <span className="text-white/60">
-                            / {day.tempMinC !== null ? `${day.tempMinC}°` : '—'}
-                          </span>
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Background Weather & Time Animation Switcher */}
-            <div className="space-y-2.5 pt-2 border-t border-white/15">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-semibold uppercase tracking-wider text-white/80 flex items-center gap-1.5">
-                  <Compass className="w-3.5 h-3.5" aria-hidden="true" />
-                  Background Weather & Time Animation
-                </p>
-                <span className="text-xs text-white/65">
-                  Automatically matches live city local time; click any scene to preview
-                </span>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-                {ATMOSPHERE_PRESETS.map((preset) => {
-                  const selected = atmospherePreset === preset.id;
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => onSelectAtmospherePreset(preset.id)}
-                      className={`text-left p-3 rounded-xl border transition cursor-pointer ${
-                        selected
-                          ? 'bg-white text-[#04121b] border-white'
-                          : 'bg-white/10 text-white border-white/18 hover:bg-white/18'
-                      }`}
-                    >
-                      <p className="text-xs font-semibold">{preset.label}</p>
-                      <p
-                        className={`text-[11px] mt-0.5 leading-snug ${
-                          selected ? 'text-[#04121b]/75' : 'text-white/70'
-                        }`}
-                      >
-                        {preset.description}
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Interactive Liquid-Glass Action Plan & Exposure Reduction Drawer */}
-      {showPlanPopover && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#04121b]/60 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="action-plan-dialog-title"
-        >
-          <div className="lg-panel w-full max-w-2xl max-h-[85vh] overflow-y-auto p-6 space-y-5">
-            <div className="flex items-start justify-between gap-4 border-b border-white/15 pb-4">
-              <div>
-                <h2 id="action-plan-dialog-title" className="text-lg font-semibold text-white">
-                  Today’s Personalized Action Plan
-                </h2>
-                <p className="text-xs text-white/75 mt-1">
-                  Check off actions to estimate personal PM2.5 inhalation reduction (capped
-                  conservatively at 65%).
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowPlanPopover(false)}
-                className="px-3 py-1.5 rounded-full text-xs font-medium bg-white/15 hover:bg-white/25 text-white cursor-pointer"
-              >
-                Close
-              </button>
-            </div>
-
-            <div className="flex flex-wrap items-baseline justify-between gap-3 p-4 rounded-2xl bg-white/10 border border-white/15">
-              <div>
-                <p className="text-xs text-white/75">Estimated exposure reduction</p>
-                <p className="text-3xl font-semibold tabular-nums text-white mt-0.5">
-                  ~{exposure.estimatedReductionPct}%
-                </p>
-              </div>
-              <p className="text-xs text-white/80 max-w-sm leading-relaxed">{exposure.label}</p>
-            </div>
-
-            <div className="divide-y divide-white/15">
-              {actions.map((item) => {
-                const checked = completedActionIds.includes(item.id);
-                return (
-                  <div key={item.id} className="py-4 flex items-start gap-3.5">
-                    <button
-                      type="button"
-                      role="checkbox"
-                      aria-checked={checked}
-                      aria-label={`Mark "${item.title}" as planned`}
-                      onClick={() => onToggleAction(item.id)}
-                      className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
-                        checked
-                          ? 'bg-white border-white text-[#04121b]'
-                          : 'border-white/40 bg-white/10 text-transparent'
-                      }`}
-                    >
-                      <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                    </button>
-                    <div className="space-y-1 text-sm">
-                      <p className="font-semibold text-white">{item.title}</p>
-                      <p className="text-xs text-white/80 leading-relaxed">{item.detail}</p>
-                      <p className="text-xs text-sky-200 leading-relaxed">
-                        <strong>Direct impact:</strong> {item.impact}
-                      </p>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="pt-3 border-t border-white/15 space-y-2">
-              <p className="text-xs font-semibold text-white/90">Assumptions & transparency</p>
-              <ul className="list-disc pl-4 space-y-1 text-xs text-white/75 leading-relaxed">
-                {exposure.assumptions.slice(0, 3).map((a, i) => (
-                  <li key={i}>{a}</li>
-                ))}
-              </ul>
-              <div className="pt-2 flex flex-wrap justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowPlanPopover(false);
-                    onNavigate('indoor');
-                  }}
-                  className="px-4 py-2 rounded-full text-xs font-semibold bg-white/15 text-white hover:bg-white/25 cursor-pointer"
-                >
-                  Indoor Air Guide
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowPlanPopover(false);
-                    onNavigate('routine');
-                  }}
-                  className="px-4 py-2 rounded-full text-xs font-semibold bg-white text-[#04121b] hover:bg-white/90 cursor-pointer"
-                >
-                  Open Full Daily Routine
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      <ActionPlanDrawer
+        open={showPlanPopover}
+        actions={actions}
+        completedActionIds={completedActionIds}
+        exposure={exposure}
+        onToggleAction={onToggleAction}
+        onNavigate={onNavigate}
+        onClose={() => setShowPlanPopover(false)}
+      />
     </>
   );
 }

@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { CloudFog, MapPin, RefreshCw, Sliders, X } from 'lucide-react';
 import type { AirQualityData } from '@/lib/types';
 import { DEMO_SCENARIOS } from '@/lib/aqi-engine';
+import { useEscapeKey } from '@/hooks/use-escape-key';
 
 interface LocationAqiModalProps {
   open: boolean;
@@ -40,6 +41,7 @@ export default function LocationAqiModal({
   const [manualPm25, setManualPm25] = useState('');
   const [manualPm10, setManualPm10] = useState('');
   const [validationError, setValidationError] = useState('');
+  useEscapeKey(open, onClose);
 
   if (!open) return null;
 
@@ -88,6 +90,9 @@ export default function LocationAqiModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="location-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div className="lg-panel w-full max-w-lg overflow-hidden">
         <div className="px-6 py-4 border-b border-white/15 flex items-center justify-between gap-4">

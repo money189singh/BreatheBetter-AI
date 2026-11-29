@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Calendar, CheckCircle2, Clock, ExternalLink, Loader2, MapPin, ShieldAlert, X } from 'lucide-react';
 import type { CalendarEventDraft } from '@/lib/alerts-scheduler';
 import { getCalendarAccessToken, signInWithGoogleWorkspace } from '@/lib/firebase';
+import { useEscapeKey } from '@/hooks/use-escape-key';
 
 interface CalendarScheduleModalProps {
   open: boolean;
@@ -22,6 +23,7 @@ export default function CalendarScheduleModal({
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [createdLink, setCreatedLink] = useState<string | null>(null);
+  useEscapeKey(open && Boolean(draft), onClose);
 
   if (!open || !draft) return null;
 
@@ -96,6 +98,9 @@ export default function CalendarScheduleModal({
       role="dialog"
       aria-modal="true"
       aria-label="Confirm Google Calendar Clean-Air Window"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div className="lg-panel w-full max-w-lg p-6 text-white">
         <div className="flex items-start justify-between gap-3">
@@ -170,8 +175,11 @@ export default function CalendarScheduleModal({
 
             <div className="space-y-3">
               <div>
-                <label className="mb-1 block text-xs font-medium text-white/80">Event Title</label>
+                <label htmlFor="cal-event-title" className="mb-1 block text-xs font-medium text-white/80">
+                  Event Title
+                </label>
                 <input
+                  id="cal-event-title"
                   type="text"
                   value={summary}
                   onChange={(e) => setSummary(e.target.value)}
@@ -180,8 +188,11 @@ export default function CalendarScheduleModal({
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-medium text-white/80">Notes</label>
+                <label htmlFor="cal-event-notes" className="mb-1 block text-xs font-medium text-white/80">
+                  Notes
+                </label>
                 <textarea
+                  id="cal-event-notes"
                   rows={3}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
@@ -212,7 +223,10 @@ export default function CalendarScheduleModal({
             )}
 
             {error && (
-              <p className="rounded-xl border border-rose-300/35 bg-rose-500/15 px-3 py-2 text-xs text-rose-100">
+              <p
+                role="alert"
+                className="rounded-xl border border-rose-300/35 bg-rose-500/15 px-3 py-2 text-xs text-rose-100"
+              >
                 {error}
               </p>
             )}

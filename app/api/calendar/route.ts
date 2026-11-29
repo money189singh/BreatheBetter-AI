@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { safeParseJsonBody, sanitizeHttpsUrl } from '@/lib/api-validation';
 
 interface CalendarCreateBody {
   summary?: string;
@@ -25,7 +26,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const body = (await request.json()) as CalendarCreateBody;
+    const parsedBody = await safeParseJsonBody<CalendarCreateBody>(request);
+    if (!parsedBody.ok) {
+      return NextResponse.json({ error: parsedBody.error }, { status: 400 });
+    }
+    const body = parsedBody.data;
     const summary = typeof body.summary === 'string' ? body.summary.trim().slice(0, 140) : '';
     const description =
       typeof body.description === 'string' ? body.description.trim().slice(0, 600) : '';
@@ -75,7 +80,6 @@ export async function POST(request: NextRequest) {
     );
 
     if (!googleRes.ok) {
-      const errText = await googleRes.text().catch(() => '');
       const status = googleRes.status === 401 || googleRes.status === 403 ? googleRes.status : 502;
       return NextResponse.json(
         {
@@ -83,7 +87,6 @@ export async function POST(request: NextRequest) {
             status === 401 || status === 403
               ? 'Google Calendar permission expired or was not granted. Please reconnect your Google account.'
               : 'Could not save the event to Google Calendar right now.',
-          detail: errText.slice(0, 200),
         },
         { status }
       );
@@ -96,9 +99,9 @@ export async function POST(request: NextRequest) {
     };
 
     return NextResponse.json({
-      id: created.id ?? '',
-      htmlLink: created.htmlLink ?? '',
-      summary: created.summary ?? summary,
+      id: typeof created.id === 'string' ? created.id : '',
+      htmlLink: sanitizeHttpsUrl(created.htmlLink),
+      summary: typeof created.summary === 'string' && created.summary.trim() ? created.summary : summary,
     });
   } catch {
     return NextResponse.json(

@@ -63,6 +63,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       className={`${inter.variable} ${interTight.variable} h-full`}
       suppressHydrationWarning
     >
+      <head>
+        {/* eslint-disable-next-line @next/next/no-sync-scripts */}
+        <script src="/extension-guard.js" />
+      </head>
       <body
         className="h-full bg-[#04121b] text-white antialiased selection:bg-sky-300/30 selection:text-white"
         suppressHydrationWarning

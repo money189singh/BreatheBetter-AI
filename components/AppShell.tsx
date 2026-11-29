@@ -20,7 +20,7 @@ import stormBg from '@/src/assets/images/storm_background_1795715771827.jpg';
 import morningBg from '@/src/assets/images/morning_horizon_sky_1795718077250.jpg';
 import userAvatar from '@/src/assets/images/user_avatar_1795715772022.jpg';
 import type { ActiveTab, AirQualityData, AtmospherePresetId, UserProfile } from '@/lib/types';
-import { classifyAqi } from '@/lib/aqi-engine';
+import { classifyAqi, getAqiAccentHex } from '@/lib/aqi-engine';
 import { buildCleanAirGreeting, getDataStatusBadge } from '@/lib/dashboard-insights';
 import { deriveAtmosphereScene, resolveEffectiveWeather } from '@/lib/weather-atmosphere';
 import WeatherBackdropCanvas from './WeatherBackdropCanvas';
@@ -56,16 +56,6 @@ const NAV_ITEMS: Array<{
   { id: 'community', label: 'Community Impact', icon: Users, delay: '0.62s' },
 ];
 
-function getAqiRingColor(aqi: number | null): string {
-  if (aqi === null) return '#94a3b8';
-  if (aqi <= 50) return '#34d399';
-  if (aqi <= 100) return '#fbbf24';
-  if (aqi <= 150) return '#fb923c';
-  if (aqi <= 200) return '#f87171';
-  if (aqi <= 300) return '#c084fc';
-  return '#f43f5e';
-}
-
 export default function AppShell({
   activeTab,
   onSelectTab,
@@ -94,7 +84,7 @@ export default function AppShell({
     () => getDataStatusBadge(airQuality.source, airQuality.updatedAt),
     [airQuality.source, airQuality.updatedAt]
   );
-  const aqiRingColor = getAqiRingColor(airQuality.aqi);
+  const aqiRingColor = getAqiAccentHex(airQuality.aqi);
 
   const activeIdx = Math.max(
     0,

@@ -3,10 +3,12 @@
 import { useState } from 'react';
 import { Download, PlusSquare, Share, Smartphone, X } from 'lucide-react';
 import { usePwaInstall } from '@/hooks/use-pwa-install';
+import { useEscapeKey } from '@/hooks/use-escape-key';
 
 export default function PWAInstallButton() {
   const { canNativeInstall, isIOS, isInstalled, promptInstall } = usePwaInstall();
   const [showIosGuide, setShowIosGuide] = useState(false);
+  useEscapeKey(showIosGuide, () => setShowIosGuide(false));
 
   if (isInstalled) return null;
 
@@ -40,6 +42,9 @@ export default function PWAInstallButton() {
           role="dialog"
           aria-modal="true"
           aria-label="Install BreatheBetter AI App"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowIosGuide(false);
+          }}
         >
           <div className="lg-panel w-full max-w-md p-6 text-white">
             <div className="flex items-start justify-between gap-3">

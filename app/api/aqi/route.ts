@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import type { AirQualityData, DailyAqiHistoryPoint, HourlyAqiPoint } from '@/lib/types';
 import { analyzeAqiHistory } from '@/lib/aqi-history';
+import { sanitizeCityInput } from '@/lib/onboarding-profile';
 
 function weatherCodeToLabel(code: number | null | undefined): string | null {
   if (typeof code !== 'number' || !Number.isFinite(code)) return null;
@@ -13,13 +14,6 @@ function weatherCodeToLabel(code: number | null | undefined): string | null {
   if (code >= 80 && code <= 82) return 'Rain showers';
   if (code >= 95) return 'Thunderstorm';
   return 'Variable conditions';
-}
-
-function sanitizeCityInput(raw: string): string {
-  return raw
-    .replace(/[\u0000-\u001F\u007F]/g, '')
-    .trim()
-    .slice(0, 100);
 }
 
 export async function GET(request: NextRequest) {

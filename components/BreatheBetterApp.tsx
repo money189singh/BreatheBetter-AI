@@ -1,13 +1,11 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import type { User } from 'firebase/auth';
 import type {
   ActiveTab,
   AirQualityData,
   AlertSettings,
-  AtmospherePresetId,
   ChatMessage,
   CommunityTip,
   DailyRoutinePlan,
@@ -34,17 +32,9 @@ import {
   getDefaultAlertSettings,
   type CalendarEventDraft,
 } from '@/lib/alerts-scheduler';
-import {
-  deleteFamilyMemberCloud,
-  publishSharedCommunityTip,
-  saveFamilyMemberCloud,
-  signInWithGoogleWorkspace,
-  signOutAccount,
-  subscribeAuth,
-  subscribeFamilyMembers,
-  subscribeSharedCommunityTips,
-  syncUserAccountToCloud,
-} from '@/lib/firebase';
+import { publishSharedCommunityTip } from '@/lib/firebase';
+import { useAqiFeed } from '@/hooks/use-aqi-feed';
+import { useCloudSync } from '@/hooks/use-cloud-sync';
 import {
   type ChallengeProgressMap,
   loadAlertSettings,
@@ -99,24 +89,16 @@ export default function BreatheBetterApp() {
   const [profile, setProfile] = useState<UserProfile>(DEFAULT_PROFILE);
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
 
-  const [airQuality, setAirQuality] = useState<AirQualityData>({
-    city: DEFAULT_PROFILE.city,
-    aqi: null,
-    pm25: null,
-    pm10: null,
-    weather: {
-      temperatureC: null,
-      humidityPct: null,
-      windKmh: null,
-      conditionLabel: null,
-    },
-    hourly: [],
-    source: 'unavailable',
-    sourceLabel: 'Checking live air quality...',
-    updatedAt: new Date().toISOString(),
-  });
-  const [loadingAqi, setLoadingAqi] = useState(false);
-  const [liveAqiError, setLiveAqiError] = useState<string | null>(null);
+  const {
+    airQuality,
+    loadingAqi,
+    liveAqiError,
+    atmospherePreset,
+    setAtmospherePreset,
+    fetchLiveAqi,
+    applyManualAqi,
+    applyDemoScenario,
+  } = useAqiFeed(DEFAULT_PROFILE.city);
 
   const [completedActionIds, setCompletedActionIds] = useState<string[]>([]);
   const [completedMissionIds, setCompletedMissionIds] = useState<string[]>([]);
@@ -145,14 +127,9 @@ export default function BreatheBetterApp() {
 
   const [locationModalOpen, setLocationModalOpen] = useState(false);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
-  const [atmospherePreset, setAtmospherePreset] = useState<AtmospherePresetId>('live');
 
-  // BreatheBetter AI 2.0 state: Cloud Auth, Family Profiles, Watchlist, Smart Alerts, Modals
-  const [authUser, setAuthUser] = useState<User | null>(null);
-  const [authBusy, setAuthBusy] = useState(false);
-  const [cloudSynced, setCloudSynced] = useState(false);
+  // BreatheBetter AI 2.0 state: Family Profiles, Watchlist, Smart Alerts, Modals
   const [familyMembers, setFamilyMembers] = useState<FamilyMemberProfile[]>([]);
-  const [cloudTips, setCloudTips] = useState<CommunityTip[]>([]);
   const [watchlist, setWatchlist] = useState<WatchlistPlace[]>([]);
   const [alertSettings, setAlertSettings] = useState<AlertSettings>(() =>
     getDefaultAlertSettings(DEFAULT_PROFILE)
@@ -166,67 +143,6 @@ export default function BreatheBetterApp() {
     saveTheme(next);
     if (typeof document !== 'undefined') {
       document.documentElement.classList.toggle('dark', next === 'dark');
-    }
-  }, []);
-
-  const fetchLiveAqi = useCallback(async (cityName: string) => {
-    const clean = cityName.trim();
-    if (!clean) return;
-    setAtmospherePreset('live');
-    setLoadingAqi(true);
-    setLiveAqiError(null);
-    try {
-      const res = await fetch(`/api/aqi?city=${encodeURIComponent(clean)}`);
-      const data = await res.json();
-      if (!res.ok) {
-        const msg =
-          typeof data?.error === 'string'
-            ? data.error
-            : 'Live AQI data is currently unavailable.';
-        setLiveAqiError(msg);
-        setAirQuality({
-          city: clean,
-          aqi: null,
-          pm25: null,
-          pm10: null,
-          weather: {
-            temperatureC: null,
-            humidityPct: null,
-            windKmh: null,
-            conditionLabel: null,
-          },
-          hourly: [],
-          source: 'unavailable',
-          sourceLabel: 'Live AQI feed unavailable — enter manual AQI or load a Demo Scenario',
-          updatedAt: new Date().toISOString(),
-          errorMessage: msg,
-        });
-        return;
-      }
-      setAirQuality(data as AirQualityData);
-    } catch {
-      const msg =
-        'Unable to reach live AQI data right now. You can enter a manual AQI reading or open a clearly labeled Demo Scenario.';
-      setLiveAqiError(msg);
-      setAirQuality({
-        city: clean,
-        aqi: null,
-        pm25: null,
-        pm10: null,
-        weather: {
-          temperatureC: null,
-          humidityPct: null,
-          windKmh: null,
-          conditionLabel: null,
-        },
-        hourly: [],
-        source: 'unavailable',
-        sourceLabel: 'Offline / unavailable — enter manual AQI or load Demo Mode',
-        updatedAt: new Date().toISOString(),
-        errorMessage: msg,
-      });
-    } finally {
-      setLoadingAqi(false);
     }
   }, []);
 
@@ -322,104 +238,28 @@ export default function BreatheBetterApp() {
     return [homeEntry, ...otherPins];
   }, [watchlist, airQuality]);
 
-  const cloudSyncRef = useRef({
+  const watchlistCities = useMemo(
+    () => effectiveWatchlist.map((w) => w.city),
+    [effectiveWatchlist]
+  );
+
+  const {
+    authUser,
+    authBusy,
+    cloudSynced,
+    cloudTips,
+    handleSignInGoogle,
+    handleSignOut,
+    persistFamilyMemberCloud,
+    removeFamilyMemberCloud,
+  } = useCloudSync({
     profile,
     alertSettings,
-    watchlistCities: effectiveWatchlist.map((w) => w.city),
+    watchlistCities,
     userName: wellnessProfile.userName,
+    airQuality,
+    onSyncFamilyMembers: setFamilyMembers,
   });
-
-  useEffect(() => {
-    cloudSyncRef.current = {
-      profile,
-      alertSettings,
-      watchlistCities: effectiveWatchlist.map((w) => w.city),
-      userName: wellnessProfile.userName,
-    };
-  }, [profile, alertSettings, effectiveWatchlist, wellnessProfile.userName]);
-
-  // Subscribe to Firebase Auth + Cloud Firestore family members & shared community tips
-  useEffect(() => {
-    const unsubAuth = subscribeAuth((user) => {
-      setAuthUser(user);
-      if (!user) {
-        setCloudSynced(false);
-        setCloudTips([]);
-      }
-    });
-    return () => unsubAuth();
-  }, []);
-
-  useEffect(() => {
-    if (!authUser) return;
-    const unsubMembers = subscribeFamilyMembers(
-      authUser.uid,
-      (cloudMembers) => {
-        setCloudSynced(true);
-        if (cloudMembers.length > 0) {
-          setFamilyMembers(cloudMembers);
-          saveFamilyMembers(cloudMembers);
-        }
-      },
-      () => {
-        // Fallback smoothly to local storage if rules/network block
-      }
-    );
-    const unsubTips = subscribeSharedCommunityTips(
-      (tips) => {
-        setCloudTips(tips);
-      },
-      () => {
-        // Ignore transient offline errors
-      }
-    );
-
-    const latest = cloudSyncRef.current;
-    void syncUserAccountToCloud({
-      userId: authUser.uid,
-      displayName: authUser.displayName || latest.userName || 'Household',
-      profile: latest.profile,
-      alertSettings: latest.alertSettings,
-      watchlistCities: latest.watchlistCities,
-    })
-      .then(() => setCloudSynced(true))
-      .catch(() => {
-        // Keep local mode working seamlessly
-      });
-
-    return () => {
-      unsubMembers();
-      unsubTips();
-    };
-  }, [authUser, profile.city, alertSettings.aqiSpikeThreshold]);
-
-  // Optional browser notification when live AQI breaches user's threshold
-  useEffect(() => {
-    if (
-      !alertSettings.browserNotificationsEnabled ||
-      airQuality.source !== 'live' ||
-      airQuality.aqi === null ||
-      airQuality.aqi < alertSettings.aqiSpikeThreshold
-    ) {
-      return;
-    }
-    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
-      try {
-        new Notification(`BreatheBetter Alert: ${airQuality.city} AQI ${airQuality.aqi}`, {
-          body: `Air quality exceeded your ${alertSettings.aqiSpikeThreshold} threshold. Close windows and use HEPA filtration.`,
-          icon: '/pwa-192x192.png',
-        });
-      } catch {
-        // Ignore restricted notification environments
-      }
-    }
-  }, [
-    alertSettings.browserNotificationsEnabled,
-    alertSettings.aqiSpikeThreshold,
-    airQuality.aqi,
-    airQuality.city,
-    airQuality.source,
-  ]);
 
   const actions = useMemo(
     () => buildPersonalizedBaselineActions(airQuality.aqi, profile),
@@ -672,24 +512,8 @@ export default function BreatheBetterApp() {
     pm25: number | null;
     pm10: number | null;
   }) => {
-    setLiveAqiError(null);
     setAiRoutinePlan(null);
-    setAirQuality({
-      city: data.city,
-      aqi: data.aqi,
-      pm25: data.pm25,
-      pm10: data.pm10,
-      weather: {
-        temperatureC: null,
-        humidityPct: null,
-        windKmh: null,
-        conditionLabel: null,
-      },
-      hourly: [],
-      source: 'manual',
-      sourceLabel: 'Manual Entry · User-provided AQI reading (not live sensor feed)',
-      updatedAt: new Date().toISOString(),
-    });
+    applyManualAqi(data);
     if (data.city !== profile.city) {
       const updated = { ...profile, city: data.city };
       setProfile(updated);
@@ -698,10 +522,8 @@ export default function BreatheBetterApp() {
   };
 
   const handleApplyDemoScenario = (scenario: AirQualityData) => {
-    setAtmospherePreset('live');
-    setLiveAqiError(null);
     setAiRoutinePlan(null);
-    setAirQuality(scenario);
+    applyDemoScenario(scenario);
   };
 
   const handleToggleAction = (id: string) => {
@@ -857,34 +679,13 @@ export default function BreatheBetterApp() {
     });
   };
 
-  // v2 Handlers: Cloud Auth, Family Member Profiles, Watchlist, Alerts, Voice Turn
-  const handleSignInGoogle = async () => {
-    setAuthBusy(true);
-    try {
-      await signInWithGoogleWorkspace();
-    } finally {
-      setAuthBusy(false);
-    }
-  };
-
-  const handleSignOut = async () => {
-    setAuthBusy(true);
-    try {
-      await signOutAccount();
-    } finally {
-      setAuthBusy(false);
-    }
-  };
-
   const handleAddFamilyMember = (member: FamilyMemberProfile) => {
     setFamilyMembers((prev) => {
       const next = [...prev, member];
       saveFamilyMembers(next);
       return next;
     });
-    if (authUser) {
-      void saveFamilyMemberCloud(authUser.uid, member).catch(() => {});
-    }
+    persistFamilyMemberCloud(member);
   };
 
   const handleRemoveFamilyMember = (id: string) => {
@@ -893,9 +694,7 @@ export default function BreatheBetterApp() {
       saveFamilyMembers(next);
       return next;
     });
-    if (authUser) {
-      void deleteFamilyMemberCloud(authUser.uid, id).catch(() => {});
-    }
+    removeFamilyMemberCloud(id);
   };
 
   const handleAddWatchlistPlace = (place: WatchlistPlace) => {
@@ -1213,6 +1012,7 @@ export default function BreatheBetterApp() {
       </AppShell>
 
       <LocationAqiModal
+        key={locationModalOpen ? `loc-${airQuality.city}` : 'loc-closed'}
         open={locationModalOpen}
         currentCity={airQuality.city || profile.city}
         currentAqi={airQuality.aqi}
@@ -1231,6 +1031,7 @@ export default function BreatheBetterApp() {
       />
 
       <ProfileModal
+        key={profileModalOpen ? `profile-${profile.city}` : 'profile-closed'}
         open={profileModalOpen}
         profile={profile}
         currentAqi={airQuality.aqi}

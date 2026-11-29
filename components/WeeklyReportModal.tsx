@@ -10,6 +10,7 @@ import type {
   UserProfile,
 } from '@/lib/types';
 import { buildDoctorWeeklyReport, formatDoctorReportMarkdown } from '@/lib/weekly-report';
+import { useEscapeKey } from '@/hooks/use-escape-key';
 
 interface WeeklyReportModalProps {
   open: boolean;
@@ -42,6 +43,8 @@ export default function WeeklyReportModal({
     [airQuality, exposureLogs, familyMembers, healthCheckIns, profile]
   );
 
+  useEscapeKey(open, onClose);
+
   if (!open) return null;
 
   const handleDownloadMarkdown = () => {
@@ -63,6 +66,9 @@ export default function WeeklyReportModal({
       role="dialog"
       aria-modal="true"
       aria-label="Weekly Doctor-Ready Air Exposure and Health Report"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div className="print-report-surface lg-panel flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden text-white">
         {/* Top bar */}

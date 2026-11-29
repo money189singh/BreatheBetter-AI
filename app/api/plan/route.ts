@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Type } from '@google/genai';
 import {
-  extractJsonString,
   formatGeminiError,
   GEMINI_MODEL,
   getGeminiClient,
   withTransientRetry,
 } from '@/lib/gemini';
-import type { AirQualityData, DailyRoutinePlan, UserProfile } from '@/lib/types';
+import { normalizeRoutinePlanPayload, safeParseJsonBody } from '@/lib/api-validation';
+import type { AirQualityData, UserProfile } from '@/lib/types';
 
 interface PlanRequestBody {
   profile?: UserProfile;
@@ -44,7 +44,11 @@ const stepSchema = {
 
 export async function POST(request: NextRequest) {
   try {
-    const body = (await request.json()) as PlanRequestBody;
+    const parsedBody = await safeParseJsonBody<PlanRequestBody>(request);
+    if (!parsedBody.ok) {
+      return NextResponse.json({ error: parsedBody.error }, { status: 400 });
+    }
+    const body = parsedBody.data;
     const ai = getGeminiClient();
     if (!ai) {
       return NextResponse.json(
@@ -130,53 +134,13 @@ Requirements:
       );
     }
 
-    const parsed = JSON.parse(extractJsonString(rawText)) as {
-      summary: string;
-      morning: Array<{
-        timeWindow: string;
-        title: string;
-        detail: string;
-        impact: string;
-        evidenceType: string;
-      }>;
-      afternoon: Array<{
-        timeWindow: string;
-        title: string;
-        detail: string;
-        impact: string;
-        evidenceType: string;
-      }>;
-      evening: Array<{
-        timeWindow: string;
-        title: string;
-        detail: string;
-        impact: string;
-        evidenceType: string;
-      }>;
-    };
-
-    const normalizeSteps = (
-      items: typeof parsed.morning,
-      prefix: string
-    ): DailyRoutinePlan['morning'] =>
-      (Array.isArray(items) ? items : []).slice(0, 3).map((item, idx) => ({
-        id: `${prefix}-${Date.now()}-${idx}`,
-        timeWindow: item.timeWindow || 'Today',
-        title: item.title,
-        detail: item.detail,
-        impact: item.impact,
-        evidenceType:
-          item.evidenceType === 'general_guidance' ? 'general_guidance' : 'evidence_based',
-      }));
-
-    const plan: DailyRoutinePlan = {
-      generatedAt: new Date().toISOString(),
-      source: 'ai',
-      summary: parsed.summary,
-      morning: normalizeSteps(parsed.morning, 'm'),
-      afternoon: normalizeSteps(parsed.afternoon, 'a'),
-      evening: normalizeSteps(parsed.evening, 'e'),
-    };
+    const plan = normalizeRoutinePlanPayload(rawText);
+    if (!plan) {
+      return NextResponse.json(
+        { error: 'Unable to parse a valid routine right now. Please try again.' },
+        { status: 502 }
+      );
+    }
 
     return NextResponse.json(plan);
   } catch (err) {

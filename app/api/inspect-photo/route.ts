@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Type } from '@google/genai';
 import {
-  extractJsonString,
   formatGeminiError,
   GEMINI_MODEL,
   getGeminiClient,
   withTransientRetry,
 } from '@/lib/gemini';
-import type { PhotoInspectionMode, PhotoInspectionResult } from '@/lib/types';
+import { normalizePhotoInspectionPayload, safeParseJsonBody } from '@/lib/api-validation';
+import type { PhotoInspectionMode } from '@/lib/types';
 
 const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const VALID_MODES = new Set<PhotoInspectionMode>(['room_placement', 'filter_check', 'sky_haze']);
@@ -23,7 +23,11 @@ interface InspectPhotoRequestBody {
 
 export async function POST(request: NextRequest) {
   try {
-    const body = (await request.json()) as InspectPhotoRequestBody;
+    const parsedBody = await safeParseJsonBody<InspectPhotoRequestBody>(request);
+    if (!parsedBody.ok) {
+      return NextResponse.json({ error: parsedBody.error }, { status: 400 });
+    }
+    const body = parsedBody.data;
     const mode = body.mode;
     const mimeType = typeof body.mimeType === 'string' ? body.mimeType.trim().toLowerCase() : '';
     const rawBase64 = typeof body.imageBase64 === 'string' ? body.imageBase64.trim() : '';
@@ -134,21 +138,21 @@ export async function POST(request: NextRequest) {
       })
     );
 
-    const parsed = JSON.parse(extractJsonString(response.text || '{}')) as Omit<
-      PhotoInspectionResult,
-      'mode'
-    >;
+    const rawText = (response.text ?? '').trim();
+    if (!rawText) {
+      return NextResponse.json(
+        { error: 'Photo inspection returned an empty response. Please try again.' },
+        { status: 502 }
+      );
+    }
 
-    const result: PhotoInspectionResult = {
-      mode,
-      summary: parsed.summary || 'Visual air-quality inspection complete.',
-      conditionRating: parsed.conditionRating || 'attention',
-      findings: Array.isArray(parsed.findings) ? parsed.findings.slice(0, 4) : [],
-      zeroCostTips: Array.isArray(parsed.zeroCostTips) ? parsed.zeroCostTips.slice(0, 4) : [],
-      caveat:
-        parsed.caveat ||
-        'Visual estimates supplement—but do not replace—calibrated PM2.5 sensors or manufacturer filter specs.',
-    };
+    const result = normalizePhotoInspectionPayload(rawText, mode);
+    if (!result) {
+      return NextResponse.json(
+        { error: 'Could not parse visual inspection output. Please try a clearer photo.' },
+        { status: 502 }
+      );
+    }
 
     return NextResponse.json(result);
   } catch (err) {

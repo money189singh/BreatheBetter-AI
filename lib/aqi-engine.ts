@@ -25,6 +25,16 @@ export const DEFAULT_PROFILE: UserProfile = {
   onboardingCompleted: false,
 };
 
+export function getAqiAccentHex(aqi: number | null): string {
+  if (aqi === null || !Number.isFinite(aqi) || aqi < 0) return '#94a3b8';
+  if (aqi <= 50) return '#34d399';
+  if (aqi <= 100) return '#fbbf24';
+  if (aqi <= 150) return '#fb923c';
+  if (aqi <= 200) return '#f87171';
+  if (aqi <= 300) return '#c084fc';
+  return '#f43f5e';
+}
+
 export function classifyAqi(aqi: number | null): AqiClassification {
   if (aqi === null || !Number.isFinite(aqi) || aqi < 0) {
     return {
